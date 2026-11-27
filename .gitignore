@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+.venv/
+.ipynb_checkpoints/
+*.zip
+# re-downloadable dataset caches
+output/cache/
+# run logs (output/runs/*/log.json) are small and ARE committed: they hold the
+# full configuration of every result, so figures can be rebuilt without a GPU.

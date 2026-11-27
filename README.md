@@ -1,0 +1,175 @@
+# Offline RL — Guided Flow Policy and its temperature η
+
+Training the guided flow policy of
+
+> F. Nguimatsia Tiofack, T. Le Hellard, F. Schramm, N. Perrin-Gilbert, J. Carpentier.
+> **Guided Flow Policy: Learning from High-Value Actions in Offline Reinforcement Learning.**
+> ICLR 2026. [arXiv:2512.03973](https://arxiv.org/abs/2512.03973) (PDF in this repo) ·
+> [code](https://github.com/Simple-Robotics/guided-flow-policy)
+
+**with variable temperatures**, from scratch, on the authors' data and with
+their code, hyperparameters and evaluation protocol. The authors fix the
+guidance temperature η for a whole run and tune it per task; here η changes
+during training.
+
+```
+src/
+  upstream/    the authors' repository, verbatim @ 1abbd5f (nothing edited)
+  gfp_eta/     this project: the variable temperature, an OGBench/Minari
+               training loop with checkpoint/resume, the figures -- all
+               importing upstream/
+  latent_gfp/  GFP in a learned latent action space with convex support
+  scripts/     Colab setup, environment check, self-test, sweep CLI,
+               notebook builder
+notebooks/
+  01_variable_eta_fig4_tasks.ipynb    variable eta, the 2 tasks of the paper's
+                                      Fig. 4 (OGBench), reduced step budget
+  02_variable_eta_pen_human.ipynb     variable eta, pen-human (the paper's
+                                      smallest dataset), full 1e6-step budget
+  03_latent_convex_support_gfp.ipynb  latent-action GFP, the paper's protocol
+  00_minari_pilot_eta_analysis.ipynb  an earlier pilot, kept with its outputs
+output/
+  runs/ figures/ tables/ vae/         written by the notebooks
+  latent/                                  the 2-D convex-hull check (CPU)
+  minari_pilot/                            figures + CSV from the pilot
+```
+
+## The experiments
+
+Every run trains a fresh GFP agent **from scratch** on the authors' dataset,
+with the authors' per-task hyperparameters (`gfp_params.csv`) and their
+evaluation. Only η differs. The constant-η reference is the authors' own
+published result at their tuned η\* (8 seeds, 10⁶ steps, from
+`upstream/results/per_task`), together with FQL and ReBRAC.
+
+| notebook | tasks | data | budget | final score |
+|---|---|---|---|---|
+| 01 | `puzzle-4x4-noisy-task3`, `cube-double-noisy-task2`: the tasks of the paper's η study (Fig. 4) | OGBench, 1M transitions each | 10⁵ steps (`quick`) or 2·10⁵ × 3 seeds (`standard`); paper: 10⁶ | mean of the evaluations at 80/90/100 % of training (the authors' OGBench rule) |
+| 02 | `D4RL/pen/human-v2`: the smallest dataset in the paper | 5,000 transitions (25 demonstrations) | **10⁶ steps, 100 episodes**: the paper's budget | the last evaluation (the authors' rule outside OGBench) |
+
+Each notebook plots, per task:
+- the final score of each schedule against the published references;
+- the score over training;
+- the η each schedule used, and the filter it produced (sharpness, the fraction
+  of the batch VaBC trains on, the win rate, and the authors' P(g_η > δ)
+  diagnostic over time);
+- each schedule on the axes of the paper's Fig. 4, at its geometric-mean η.
+
+A small dataset does not make training cheaper. Each step samples one minibatch
+of 256 whatever the dataset size, so a 10⁶-step pen-human run takes a few hours
+on a Colab T4. Runs therefore save a checkpoint every 5·10⁴ steps and resume
+from it. A resumed run is bit-identical to an uninterrupted one (tested).
+
+Data loading and evaluation go through the authors' `envs/env_utils.make_env_and_datasets`
+and `utils/evaluation.evaluate_parallel`. The agent is their `GFPAgent`, which
+`gfp_eta.agent.EtaGFPAgent` subclasses, overriding only the three methods that
+touch η. **With a constant η it is their agent bit for bit**; this is checked by
+`python src/scripts/selftest.py` (57 checks, CPU, about 1 min).
+
+## The variable temperatures
+
+Written as g_η = σ(λΔQ/η), the guidance is a sigmoid of the normalised
+advantage. η sets the sigmoid's width, and what it does depends on η relative
+to the spread of λΔQ. That spread, and the win rate p = P(ΔQ > 0), both change
+during training. So a constant η drifts through the paper's three regimes
+(soft, moderate, strong filtering). The schedules run against Fig. 4
+(`gfp_eta.experiments.fig4_variable`) are:
+
+| schedule | η is | question |
+|---|---|---|
+| `anneal` 10⁻¹→10⁻⁵ | geometric decay | does soft filtering followed by strong filtering, in that order, help? |
+| `anneal` 10⁻⁵→10⁻¹ | the reverse | control: the same temperatures in the opposite order |
+| `oscillate` | η\*·10^(1.5·w(t)), warm restarts, geometric mean η\* | do hot phases let VaBC escape the over-concentration of cold phases? |
+| `spread` u\*=2 | E\|λΔQ\| / 2 | holds the typical logit, i.e. the moderate regime |
+| `target_ess` n\*=0.5 | closed loop | VaBC always trains on half the batch |
+| `relative_mass` κ=0.5 | closed loop on E[g] → ½(p+½) | a setpoint reachable on every task, since E[g] ∈ [p, ½] |
+
+Every family available in `gfp_eta.eta.EtaConfig` (including `policy_gap`,
+`policy_dispersion`, `target_sharpness` and oscillation on top of any
+controller) can be added to a sweep in `src/gfp_eta/experiments.py`.
+
+## Latent actions with convex support (`src/latent_gfp`, notebook 03)
+
+**Hypothesis.** VaBC is flow matching on raw actions. The learned velocity
+averages over every straight noise-to-action path through a point. So when the
+support of a|s is not convex, mass integrates into the space between modes: the
+model is biased toward the convex hull of the support.
+
+**Method.** First learn a conditional VAE q(z|s,a), a = D(s,z), whose latent
+actions fill a convex box [-c, c]^L. Then run the authors' GFP, unchanged, on
+u = μ(s,a)/c ∈ [-1,1]^L, and decode a = D(s, c·u) only when acting. This is
+PLAS's latent action space (Zhou et al., CoRL 2020) with GFP's guided flow
+inside it. Everything else (training loop, agent, CSV hyperparameters,
+evaluation, final score) is the authors' protocol, plugged in through
+`gfp_eta.train.train(action_space=...)`.
+
+**The premise, checked in 2-D** (`latent_gfp/toy.py`, CPU, one seed;
+`output/latent/`). The setup is one state with actions on a ring or in four
+separated clusters, using the authors' vector field, loss and Euler sampler:
+
+| support | mass off the support, raw flow | mass off the support, latent box |
+|---|---|---|
+| ring | 10.5 % | 0.4 % |
+| four clusters | 13.9 % | 2.0 % |
+
+Two caveats came out of building it:
+- **PLAS's KL weight β = 0.5 makes the posterior collapse** on actions in [-1, 1].
+  Nearly every sample then lands in the hull, which is worse than raw flow
+  matching. β = 0.01 is used instead (the sweep is in notebook 03).
+- **The latent model is under-dispersed.** It stays on the support but the ring
+  comes out thinner than the data.
+
+Whether either effect shows up on the OGBench tasks is what notebook 03
+measures (a constant-η grid in the latent space, against raw actions). α and η\* are the authors' values for raw actions; they are not
+re-tuned for the latent space.
+
+## Running
+
+**Colab:** open a notebook, select *Runtime → Change runtime type → GPU*, then
+*Run all*. The first cell clones this repository and installs what Colab lacks
+(3–5 min). The budget is set in cell 2:
+
+| notebook | `SCOPE` | steps | seeds | runs |
+|---|---|---|---|---|
+| 01 | `quick` (default) | 10⁵ | 1 | 12 |
+| 01 | `standard` | 2·10⁵ | 3 | 36 |
+| 02 | `paper` (default) | 10⁶ | `SEEDS` (default 1) | 6 per seed |
+| all | `smoke` | a few hundred | 1 | checks the pipeline on a CPU; not an experiment |
+
+`SCHEDULES` restricts a session to some of the six schedules. Finished runs are
+skipped, and unfinished ones resume from their last checkpoint. Set `OUT_DIR` to
+a Drive folder so both survive a disconnect.
+
+**Locally / on a GPU server:**
+
+```bash
+pip install -r requirements.txt            # see the comments there for Python 3.13
+python src/scripts/check_env.py            # imports, one OGBench env, one GFP step
+python src/scripts/selftest.py             # bit-exactness with the authors' agent
+python src/scripts/sweep_eta.py --group fig4_constant --preset fig4_1e5
+python src/scripts/sweep_eta.py --group fig4_variable --preset fig4_1e5
+```
+
+For the latent variant, run notebook 03 or call
+`latent_gfp.experiments.run_latent(plan_latent(...), VAEConfig())`.
+
+OGBench downloads each dataset (about 300 MB) to `~/.ogbench/data` on first use;
+Minari puts pen-human (a few MB) in `~/.minari/datasets`.
+
+## The Minari pilot
+
+`notebooks/00_minari_pilot_eta_analysis.ipynb` is an earlier, smaller study. It
+used three Minari locomotion datasets (hopper / halfcheetah / walker2d `simple`),
+2.5·10⁴ steps, 1 seed, and variable temperatures on hopper only. Its findings,
+plotted in `output/minari_pilot/` (`python src/scripts/eta_regimes_report.py`):
+at that budget the score fell monotonically as the filter got sharper, and no
+variable schedule beat a constant η = 1. It is a different benchmark and a far
+smaller budget than the paper's, so it motivates the questions above rather
+than answering them.
+
+## Licence and credit
+
+`src/upstream/` is the authors' code under its own licence
+([src/upstream/LICENSE](src/upstream/LICENSE)), vendored unchanged. See
+[src/upstream/UPSTREAM.md](src/upstream/UPSTREAM.md) for the commit and for the
+map of which file this project imports for what.

@@ -1,0 +1,4 @@
+dataset,alpha,published_eta,regime_at_published,actor_at_published,best_guided_eta,actor_best_guided,actor_fql
+hopper,3.0,0.001,graded filter,19.0,1.0,49.7,51.2
+halfcheetah,0.03,1e-06,hard mask,15.5,1.0,32.9,34.4
+walker2d,3.0,0.1,uniform (plain BC),81.7,0.1,81.7,83.4

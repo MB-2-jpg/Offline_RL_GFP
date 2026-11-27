@@ -1,0 +1,24 @@
+# The authors' stack (src/upstream/requirements.txt), reduced to what this
+# project imports. On Colab, src/scripts/setup_colab.sh installs all of it.
+jax>=0.6.2            # CPU wheel; on a GPU machine install jax[cuda12] instead
+flax
+optax
+omegaconf             # imported by the authors' utils/log_utils.py
+# OGBench, the benchmark of the authors' temperature study (they pin <1.2).
+# dm_control is needed only for dm_control.mjcf; its dependency labmaze has no
+# wheel for Python 3.13, so on 3.13 install these two with --no-deps (see
+# setup_colab.sh) together with: absl-py dm-env dm-tree glfw lxml pyopengl
+# pyparsing protobuf scipy
+gymnasium>=1.1
+mujoco>=3.17,<4
+dm_control==1.0.50
+ogbench==1.1.5
+# optional
+distrax               # only the authors' Gaussian actor; stubbed if absent
+wandb                 # only the authors' main.py logs to it; stubbed if absent
+minari[all]           # only the Minari pilot (notebooks/00_*)
+# analysis
+numpy
+pandas
+matplotlib
+nbformat              # src/scripts/build_notebook.py

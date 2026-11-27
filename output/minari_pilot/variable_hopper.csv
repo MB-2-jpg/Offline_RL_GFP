@@ -1,0 +1,16 @@
+run,family,actor,vabc,mean_eta
+anneal 0.1 -> 1e-5,anneal,20.33,20.98,0.000196
+anneal 1e-5 -> 0.1 (reversed),anneal,28.58,43.35,0.0235
+osc. restarts A=1.5,oscillate,20.97,22.9,0.00398
+osc. sine A=1,oscillate,19.64,24.83,0.00284
+"osc. restarts A=1.5, decay",oscillate,19.81,21.97,0.00117
+spread u*=2,spread,19.04,24.3,0.000774
+spread u*=8,spread,20.63,27.43,0.00023
+target_sharpness m*=0.9,target_sharpness,10.84,32.28,5.64e-05
+target_ess n*=0.5,target_ess,22.1,27.48,0.000242
+relative_mass k=0.3,relative_mass,20.3,25.4,0.000672
+relative_mass k=0.5,relative_mass,20.99,25.68,0.00184
+relative_mass k=0.8,relative_mass,23.96,33.01,0.00745
+policy_dispersion u*=2,policy_dispersion,18.54,23.46,0.000385
+policy_gap d*=0.01,policy_gap,19.12,20.08,0.000621
+relative_mass k=0.5 + osc.,relative_mass,19.51,24.85,0.00941
