@@ -143,6 +143,7 @@ def metrics_frame(logs):
         d["eta"] = log["eta_config"]["eta"]
         d["eta_tag"] = _eta_tag(log)
         d["seed"] = log["run_config"]["seed"]
+        d["action_space"] = (log.get("action_space") or {}).get("kind", "raw")
         frames.append(d)
     return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
 
@@ -164,6 +165,7 @@ def evals_frame(logs):
                         eta=log["eta_config"]["eta"],
                         eta_tag=_eta_tag(log),
                         seed=log["run_config"]["seed"],
+                        action_space=(log.get("action_space") or {}).get("kind", "raw"),
                         step=ev["step"],
                         policy=comp,
                         score=ev[comp]["normalized_score"],

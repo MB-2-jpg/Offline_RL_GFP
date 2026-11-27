@@ -348,49 +348,10 @@ schedule completes and again at the end."""),
 write(B, NB / "02_variable_eta_pen_human.ipynb")
 
 # ---------------------------------------------------------------------------
-# 03: latent-action GFP (constant-eta grid in the latent space)
+# 03: latent-action GFP, variable eta, against raw-action GFP
 # ---------------------------------------------------------------------------
-FIG4_DIAL = r"""# --- the dial: how much of the paper's budget to spend ---------------------
-SCOPE = os.environ.get("GFP_SCOPE", "quick")   # "smoke" | "quick" | "standard" | "paper"
-RUN_VARIABLE = True    # Part 2 (the variable temperatures)
-
-""" + OUTDIR + r"""
-
-import jax
-from gfp_eta.config import FIG4_TASKS, PRESETS
-
-HAS_GPU = any(d.platform == "gpu" for d in jax.devices())
-PLANS = {
-    # proves the pipeline end to end on a CPU in ~15 min. NOT an experiment.
-    "smoke":    dict(preset="smoke", seeds=(0,),
-                     overrides=dict(offline_steps=400, eval_interval=400,
-                                    log_interval=20, eval_episodes=4, n_eval_envs=2)),
-    # one seed at 1e5 steps: the shape of Fig. 4, cheaply
-    "quick":    dict(preset="fig4_1e5", seeds=(0,), overrides={}),
-    # three seeds at 2e5 steps: error bars, still several Colab sessions
-    "standard": dict(preset="fig4_2e5", seeds=(0, 1, 2), overrides={}),
-    # the paper's budget: 1e6 steps, 8 seeds, 100 episodes
-    "paper":    dict(preset="fig4_paper", seeds=tuple(range(8)), overrides={}),
-}
-if not HAS_GPU and SCOPE != "smoke":
-    print("!! no GPU: dropping to SCOPE='smoke'. Runtime -> Change runtime type -> GPU.")
-    SCOPE = "smoke"
-PLAN = PLANS[SCOPE]
-RUNS_DIR = os.path.join(OUT_DIR, "runs")
-FIG_DIR = os.path.join(OUT_DIR, "figures")
-TAB_DIR = os.path.join(OUT_DIR, "tables")
-for d in (RUNS_DIR, FIG_DIR, TAB_DIR):
-    os.makedirs(d, exist_ok=True)
-
-pr = PRESETS[PLAN["preset"]]
-n_runs = len(FIG4_TASKS) * len(PLAN["seeds"]) * (6 + (6 if RUN_VARIABLE else 0))
-print(f"SCOPE={SCOPE}: preset '{pr.name}', {PLAN['overrides'].get('offline_steps', pr.offline_steps):,} steps, "
-      f"{len(PLAN['seeds'])} seed(s), {n_runs} runs in total")
-print(f"deviation from the paper: {pr.deviations}")
-print(f"outputs -> {OUT_DIR}")"""
-DIAL = FIG4_DIAL
 L = []
-L.append(md(r"""# GFP in a latent action space with convex support
+L.append(md(r"""# GFP in a latent action space with convex support, with variable $\eta$
 
 **Hypothesis.** GFP's VaBC policy is a flow-matching model on raw actions. Flow
 matching transports $x_0\sim\mathcal N(0,I)$ to a dataset action along straight
@@ -412,33 +373,60 @@ inside it.
 | | |
 |---|---|
 | §1 | the premise, tested in 2-D on a CPU: does flow matching leak into the hull, and does the latent box stop it? |
-| §2 | the latent space of the two Fig. 4 tasks: reconstruction, box coverage |
-| §3 | **the authors' protocol** in the latent space: Fig. 4's tasks, $\eta$ grid, tuned hyperparameters, evaluation and final score -- against raw-action GFP |
+| §2 | the six **variable-temperature** schedules of notebook 01, trained from scratch on the Fig. 4 tasks **twice**: with raw actions and in the latent box |
+| §3 | raw vs latent, schedule by schedule: scores, learning curves, the filter each produced |
 
 Everything that is not the action space is the authors' and identical to
 raw-action GFP: same `gfp_eta.train` loop, same `GFPAgent`, same CSV
 hyperparameters (applied to the latent action -- one more thing to keep in
-mind), same evaluation. The raw-action baseline (the same six constant $\\eta$)
-is trained here too (`RUN_RAW_BASELINE`) and skipped if already in `OUT_DIR`."""))
+mind), same evaluation. The raw-action runs are exactly notebook 01's: with the
+same `OUT_DIR` and `SCOPE` they are found on disk and not retrained."""))
 L.append(code(BOOTSTRAP))
-L.append(code(DIAL.replace('RUN_VARIABLE = True    # Part 2 (the variable temperatures)',
-                           'RUN_RAW_BASELINE = True   # the raw-action baseline at the same etas (skipped if on disk)')
-                  .replace('n_runs = len(FIG4_TASKS) * len(PLAN["seeds"]) * (6 + (6 if RUN_VARIABLE else 0))',
-                           'n_runs = len(FIG4_TASKS) * len(PLAN["seeds"]) * 6 * (2 if RUN_RAW_BASELINE else 1)')))
+L.append(code(r"""# --- the dial ----------------------------------------------------------------
+SCOPE = os.environ.get("GFP_SCOPE", "quick")   # "smoke" | "quick" | "standard"
+SCHEDULES = None          # None = all six; or a subset of the names printed in Sec. 2
+RUN_RAW_BASELINE = True   # the raw-action runs (notebook 01's; skipped if on disk)
+TASKS = ("puzzle-4x4-noisy-singletask-task3-v0", "cube-double-noisy-singletask-task2-v0")
+TAG = "latent"
+
+""" + OUTDIR + r"""
+
+import jax
+from gfp_eta.config import PRESETS
+HAS_GPU = any(d.platform == "gpu" for d in jax.devices())
+PLANS = {
+    # proves the pipeline end to end on a CPU. NOT an experiment.
+    "smoke":    dict(preset="smoke", seeds=(0,), checkpoint=200,
+                     overrides=dict(offline_steps=400, eval_interval=400, log_interval=20,
+                                    eval_episodes=4, n_eval_envs=2)),
+    # 1e5 steps, 1 seed: 12 latent runs (+12 raw, shared with notebook 01)
+    "quick":    dict(preset="fig4_1e5", seeds=(0,), checkpoint=25_000, overrides={}),
+    # 2e5 steps, 3 seeds: 36 + 36 runs, several sessions (keep OUT_DIR on Drive)
+    "standard": dict(preset="fig4_2e5", seeds=(0, 1, 2), checkpoint=25_000, overrides={}),
+}
+if not HAS_GPU and SCOPE != "smoke":
+    print("!! no GPU: dropping to SCOPE='smoke'. Runtime -> Change runtime type -> GPU.")
+    SCOPE = "smoke"
+PLAN = PLANS[SCOPE]
+RUNS_DIR, FIG_DIR, TAB_DIR = (os.path.join(OUT_DIR, d) for d in ("runs", "figures", "tables"))
+print(f"SCOPE={SCOPE}: {PRESETS[PLAN['preset']].deviations}")
+print(f"outputs -> {OUT_DIR}")"""))
 L.append(code(r"""import warnings
 warnings.filterwarnings("ignore", category=UserWarning)
 import numpy as np, pandas as pd, matplotlib.pyplot as plt
 
-from gfp_eta import analysis, plotting
+from gfp_eta import analysis, plotting, variable_viz as V
 from gfp_eta.experiments import plan, run_plan
 from latent_gfp import figures as LF, toy
-from latent_gfp.experiments import default_vae_dir, plan_latent, run_latent
+from latent_gfp.experiments import default_vae_dir, plan_latent, run_latent, tag_for
 from latent_gfp.vae import VAEConfig
 
 plotting.style()
 VAE = VAEConfig()                 # latent dim 2x action dim, beta=0.01, box from the data
 VAE_DIR = default_vae_dir(OUT_DIR)
-LAT_FIG = os.path.join(FIG_DIR, "latent"); os.makedirs(LAT_FIG, exist_ok=True)
+LAT_FIG = os.path.join(FIG_DIR, "latent")
+for d in (RUNS_DIR, TAB_DIR, LAT_FIG):
+    os.makedirs(d, exist_ok=True)
 print(VAE)
 
 def save(fig, name):
@@ -473,43 +461,68 @@ for beta in (0.5, 0.05, 0.01, 0.002):
                          latent_in_hull_gap=r["latent_in_hull_gap"], kl=r["vae"]["kl_final"]))
 beta_tab = pd.DataFrame(rows); beta_tab.to_csv(os.path.join(TAB_DIR, "latent_toy_beta.csv"), index=False)
 display(beta_tab.style.format({c: "{:.3f}" for c in beta_tab.columns if c not in ("beta", "support")}))"""))
-L.append(md(r"""---
-## 2 & 3. The authors' protocol, in the latent space
+L.append(md("---\n## 2. Training: six variable-temperature schedules, raw and latent\n\n" + SCHEDULES + r"""
 
-Six constant temperatures (the authors' Fig. 4 grid) × two tasks per seed. One VAE per (task, seed) is trained first (10 % of the RL budget, cached in
-`OUT_DIR/vae`) and shared by all six $\eta$, so the $\eta$ comparison is on a
-fixed action representation."""))
+One VAE per (task, seed) is trained first (10 % of the RL budget, cached in
+`OUT_DIR/vae`) and shared by all six schedules, so they are compared on a fixed
+action representation. Unfinished runs resume from their last checkpoint."""))
+L.append(code(r"""kw = dict(preset=PLAN["preset"], seeds=PLAN["seeds"], save_dir=RUNS_DIR,
+          checkpoint_interval=PLAN["checkpoint"], **PLAN["overrides"])
+raw_pairs = plan("fig4_variable", TASKS, **kw)
+lat_pairs = plan_latent("fig4_variable", TASKS, VAE, **kw)
+print("available schedules:", sorted({e.describe() for _, e in lat_pairs}))
+if SCHEDULES is not None:
+    raw_pairs = [(r, e) for r, e in raw_pairs if e.describe() in SCHEDULES]
+    lat_pairs = [(r, e) for r, e in lat_pairs if e.describe() in SCHEDULES]
+print(f"{len(raw_pairs)} raw + {len(lat_pairs)} latent runs (finished ones are skipped)")"""))
 L.append(code(r"""if RUN_RAW_BASELINE:
-    raw_pairs = plan("fig4_constant", FIG4_TASKS, preset=PLAN["preset"], seeds=PLAN["seeds"],
-                     save_dir=RUNS_DIR, **PLAN["overrides"])
-    print(f"{len(raw_pairs)} raw-action runs (skipped if on disk)")
     run_plan(raw_pairs, per_run_progress=False)
-
-lat_pairs = plan_latent("fig4_constant", FIG4_TASKS, VAE, preset=PLAN["preset"],
-                        seeds=PLAN["seeds"], save_dir=RUNS_DIR, **PLAN["overrides"])
-print(f"{len(lat_pairs)} latent-action runs")
 run_latent(lat_pairs, VAE, vae_dir=VAE_DIR)"""))
-L.append(code(r"""logs = analysis.load_logs(RUNS_DIR)
-runs = analysis.runs_frame(logs)
-runs = runs[runs.dataset.isin(FIG4_TASKS) & (runs.preset == PLAN["preset"])
-            & (runs.eta_mode == "constant")
-            & ((runs.action_space == "raw") | (runs.tag == f"latent_{VAE.describe()}"))]
-display(LF.vae_table(logs))
-fig = LF.raw_vs_latent(runs, FIG4_TASKS); save(fig, "fig4_raw_vs_latent"); plt.show()
-fig = LF.thresholds_raw_vs_latent(runs, FIG4_TASKS); save(fig, "fig4_thresholds_raw_vs_latent"); plt.show()
-cmp = LF.comparison_table(runs)
-cmp.to_csv(os.path.join(TAB_DIR, "latent_vs_raw.csv"), index=False)
-display(cmp.style.format(precision=1).hide(axis="index"))"""))
+L.append(md(r"""---
+## 3. Raw vs latent
+
+* **raw_vs_latent**: each schedule's final score with raw actions (filled) and in
+  the latent box (hollow), for the deployed actor and for VaBC, against the
+  authors' published GFP / FQL / ReBRAC results.
+* **learning curves** and **$\eta$ traces** of the latent runs (the raw ones are in
+  notebook 01).
+* **filter_raw_vs_latent**: the same schedule, the filter it produced in each
+  space -- sharpness, the authors' $P(g_\eta>0.75)$, and the win rate $p$. A
+  latent critic that over-values points away from the data shows as a win rate
+  near 0 (the actor "always beats" the dataset)."""))
+L.append(code(r"""logs = [l for l in analysis.load_logs(RUNS_DIR)
+        if l["run_config"]["dataset_id"] in TASKS and l["run_config"]["preset"] == PLAN["preset"]
+        and l["eta_config"]["mode"] != "constant"
+        and l["run_config"].get("tag", "") in ("", tag_for(VAE))]
+runs, evals, metrics = (analysis.runs_frame(logs), analysis.evals_frame(logs),
+                        analysis.metrics_frame(logs))
+print(runs.groupby(["action_space"]).size().to_string())
+display(LF.vae_table(logs))"""))
+L.append(code(r"""lat = lambda df: df[df.action_space == "latent_vae"]
+for t in TASKS:
+    if not (runs.dataset == t).any():
+        print(f"no finished runs for {t} yet"); continue
+    name = analysis.short_name(t)
+    fig = LF.raw_vs_latent(runs, t); save(fig, f"{name}_raw_vs_latent"); plt.show()
+    if (lat(evals).dataset == t).any():
+        fig = V.learning_curves(lat(evals), t); fig.suptitle(f"{name}, latent box", y=1.02)
+        save(fig, f"{name}_latent_learning_curves"); plt.show()
+        fig = V.eta_traces(lat(metrics), t); save(fig, f"{name}_latent_eta_traces"); plt.show()
+    fig = LF.filter_raw_vs_latent(metrics, t); save(fig, f"{name}_filter_raw_vs_latent"); plt.show()"""))
+L.append(code(r"""cmp = LF.comparison_table(runs)
+cmp.to_csv(os.path.join(TAB_DIR, "latent_vs_raw_variable.csv"), index=False)
+display(cmp.style.format(precision=1, na_rep="-").hide(axis="index"))"""))
 L.append(md(r"""## Reading it
 
-* The comparison that tests the hypothesis is **latent vs raw at the same
-  $\eta$, same budget, same seeds**, on both tasks; the published-$\eta^*$
-  column is the authors' tuned point. A gain smaller than the seed spread
-  (the published std, notebook 01 Sec. 1) is not a gain.
+* The comparison that tests the hypothesis is **latent vs raw for the same
+  schedule, same budget, same seeds**, on both tasks (`*_latent_minus_raw`). A
+  difference smaller than the seed spread (the published std, notebook 01 Sec. 1)
+  is not a difference.
 * The toy shows the cost as well as the benefit: the latent model stays on the
   support but is **under-dispersed** (the ring comes out thinner than the
   data). On a task, that would show as VaBC that is safe but less diverse.
-* $\alpha$ and $\eta^*$ were tuned by the authors for raw actions. Applied to
-  latent actions they are a reasonable start, not an optimum: the protocol is
-  theirs, the tuning is not re-done here."""))
-write(L, REPO / "notebooks" / "03_latent_convex_support_gfp.ipynb")
+* $\alpha$ and the schedules' settings were made for raw actions (the oscillation is
+  centred on the authors' raw-action $\eta^*$). In the latent box they are a
+  reasonable start, not an optimum."""))
+L.append(code(ZIP))
+write(L, NB / "03_latent_convex_support_gfp.ipynb")

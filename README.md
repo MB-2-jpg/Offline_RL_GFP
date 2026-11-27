@@ -26,7 +26,8 @@ notebooks/
                                       Fig. 4 (OGBench), reduced step budget
   02_variable_eta_pen_human.ipynb     variable eta, pen-human (the paper's
                                       smallest dataset), full 1e6-step budget
-  03_latent_convex_support_gfp.ipynb  latent-action GFP, the paper's protocol
+  03_latent_convex_support_gfp.ipynb  variable eta in a latent action space,
+                                      raw vs latent, the Fig. 4 tasks
   00_minari_pilot_eta_analysis.ipynb  an earlier pilot, kept with its outputs
 output/
   runs/ figures/ tables/ vae/         written by the notebooks
@@ -46,6 +47,7 @@ published result at their tuned η\* (8 seeds, 10⁶ steps, from
 |---|---|---|---|---|
 | 01 | `puzzle-4x4-noisy-task3`, `cube-double-noisy-task2`: the tasks of the paper's η study (Fig. 4) | OGBench, 1M transitions each | 10⁵ steps (`quick`) or 2·10⁵ × 3 seeds (`standard`); paper: 10⁶ | mean of the evaluations at 80/90/100 % of training (the authors' OGBench rule) |
 | 02 | `D4RL/pen/human-v2`: the smallest dataset in the paper | 5,000 transitions (25 demonstrations) | **10⁶ steps, 100 episodes**: the paper's budget | the last evaluation (the authors' rule outside OGBench) |
+| 03 | the two Fig. 4 tasks, in a learned latent action space (below) | as 01 | as 01 | as 01 |
 
 Each notebook plots, per task:
 - the final score of each schedule against the published references;
@@ -120,7 +122,10 @@ Two caveats came out of building it:
   comes out thinner than the data.
 
 Whether either effect shows up on the OGBench tasks is what notebook 03
-measures (a constant-η grid in the latent space, against raw actions). α and η\* are the authors' values for raw actions; they are not
+measures. It trains the same six variable-η schedules as notebook 01, from
+scratch, in the latent box, and compares each with its raw-action twin: scores,
+learning curves, and the filter each produced. The raw-action runs are notebook
+01's own and are reused when found in the same `OUT_DIR`. α and η\* are the authors' values for raw actions; they are not
 re-tuned for the latent space.
 
 ## Running
@@ -134,6 +139,7 @@ re-tuned for the latent space.
 | 01 | `quick` (default) | 10⁵ | 1 | 12 |
 | 01 | `standard` | 2·10⁵ | 3 | 36 |
 | 02 | `paper` (default) | 10⁶ | `SEEDS` (default 1) | 6 per seed |
+| 03 | `quick` / `standard` | as 01 | as 01 | 12 / 36 latent (+ notebook 01's raw runs) |
 | all | `smoke` | a few hundred | 1 | checks the pipeline on a CPU; not an experiment |
 
 `SCHEDULES` restricts a session to some of the six schedules. Finished runs are
