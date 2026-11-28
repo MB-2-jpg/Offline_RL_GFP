@@ -28,6 +28,8 @@ notebooks/
                                       smallest dataset), full 1e6-step budget
   03_latent_convex_support_gfp.ipynb  variable eta in a latent action space,
                                       raw vs latent, the Fig. 4 tasks
+  04_exp1_decaying_eta_pen_human.ipynb            experiment 1 (below)
+  05_exp2_latent_bimodal_prior_cube_double_play   experiment 2 (below)
   00_minari_pilot_eta_analysis.ipynb  an earlier pilot, kept with its outputs
 output/
   runs/ figures/ tables/ vae/         written by the notebooks
@@ -89,6 +91,46 @@ during training. So a constant η drifts through the paper's three regimes
 Every family available in `gfp_eta.eta.EtaConfig` (including `policy_gap`,
 `policy_dispersion`, `target_sharpness` and oscillation on top of any
 controller) can be added to a sweep in `src/gfp_eta/experiments.py`.
+
+## Experiment 1: a decaying temperature on pen-human (notebook 04)
+
+On `D4RL/pen/human-v2`, the paper's smallest dataset, this is the authors'
+training exactly (10⁶ steps, their α = 3, η\* = 10⁻⁶, 100 episodes, last
+evaluation) except for η(t):
+
+| run | η(t) |
+|---|---|
+| baseline | η\*, the authors' training re-run with the same seeds |
+| (a) | 5 η\* e^{−t/τ} \|cos ωt\|, with τ = 2·10⁵ and ω = 2π/2000 (ωτ ≈ 630) |
+| (b) | 5 η\* e^{−t/τ} |
+| (c) extra | η\* (0.1/η\*)^{e^{−t/τ_c}}: log-space decay from soft to η\* |
+
+A small η is a sharp filter, so these schedules give little guidance while Q
+is still unreliable and strong guidance at the end. Caveat: η\* = 10⁻⁶ already
+lies in the paper's binary-filter regime, and (a) and (b) never leave it. (c)
+is the same idea across the paper's whole range of regimes. The notebook
+reports each schedule against the baseline (same seeds, per-seed differences,
+Welch's t-test) and against the paper's 50.1 ± 6.3.
+
+## Experiment 2: latent GFP with a two-mode prior (notebook 05)
+
+1. Pretrain GFP exactly as the authors do.
+2. Label each dataset action with the frozen critic: good if g > ½.
+3. Train only a VAE whose prior is N(+x₁, I) for good actions and N(−x₁, I)
+   for bad ones, and test its reconstruction.
+4. Post-train a velocity field in that latent space with the authors' VaBC
+   loss. To act, integrate the field and decode.
+
+The aim is to avoid flow matching's averaging of two good actions into a bad
+one.
+
+**Dataset:** `cube-double-play-singletask-task2-v0`, chosen by measurement
+(`src/latent_gfp/multimodality.py`, `output/latent/`). Among the authors'
+datasets where similar states recur, it has the most states whose demonstrated
+actions form two separated groups: 5.2 %, against 1.0 % for a unimodal cloud of
+the same shape. On this task the authors' own flow-matching VaBC scores 1.8 %,
+against 53.3 % for their actor. The notebook measures how often each policy's
+actions land between the two groups at those states.
 
 ## Latent actions with convex support (`src/latent_gfp`, notebook 03)
 

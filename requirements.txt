@@ -18,6 +18,8 @@ distrax               # only the authors' Gaussian actor; stubbed if absent
 wandb                 # only the authors' main.py logs to it; stubbed if absent
 minari[all]           # only the Minari pilot (notebooks/00_*)
 # analysis
+scikit-learn          # 2-means test of bimodal actions (experiment 2)
+scipy                 # Welch's t-test (experiment 1)
 numpy
 pandas
 matplotlib

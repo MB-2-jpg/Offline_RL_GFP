@@ -60,6 +60,15 @@ def _eta_tag(log):
             else f"{e.get('osc_cycles', 0):g} cyc"
         )
         tag = f"osc {e['eta']:g} +-{e['osc_amplitude']:g}dec {period}"
+    elif mode == "ramp":
+        kind = e.get("ramp_kind", "decay")
+        if kind == "logdecay":
+            tag = f"log-decay {e['ramp_start']:g}->{e['eta']:g}, tau={e['ramp_tau']:g}"
+        else:
+            f = "exp(-t/tau)" if kind == "decay" else "(1-exp(-t/tau))"
+            tag = f"{e.get('ramp_scale', 1):g} eta* {f}, tau={e['ramp_tau']:g}"
+            if e.get("ramp_omega"):
+                tag += f" x|cos wt|, w={e['ramp_omega']:.3g}"
     elif mode == "spread":
         tag = f"spread u*={e['target_logit']:g}"
     elif mode == "target_ess":

@@ -243,6 +243,7 @@ class RunConfig:
     eval_flow_policy: bool = True
     n_eval_envs: int = 10
     checkpoint_interval: int | None = None   # steps between resumable checkpoints
+    save_agent: bool = False                  # keep the trained agent (agent.msgpack)
     save_dir: str = "output/runs"
     cache_dir: str = "output/cache"
     tag: str = ""

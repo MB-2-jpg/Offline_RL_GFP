@@ -336,6 +336,9 @@ def train(
     os.makedirs(out_dir, exist_ok=True)
     with open(log_path, "w") as f:
         json.dump(log, f, indent=1, default=str)
+    if run_cfg.save_agent:
+        with open(os.path.join(out_dir, "agent.msgpack"), "wb") as f:
+            f.write(flax.serialization.to_bytes(agent))
     for p in (ckpt_path, ckpt_meta):  # the run is complete; the log is the record
         if os.path.exists(p):
             os.remove(p)
@@ -450,3 +453,25 @@ def probe_run(
         probe_batch=int(len(probe_idx)),
     )
     return probes, info
+
+
+def load_trained_agent(run_cfg: RunConfig, eta_cfg: EtaConfig, dataset=None):
+    """The agent a finished run saved with `save_agent=True`, and its dataset.
+
+    Rebuilds the authors' agent with the run's exact configuration, then
+    restores its parameters. Returns `(agent, dataset, dataset_size, ds_info,
+    make_eval_env)`, the dataset already on the device.
+    """
+    path = os.path.join(run_cfg.save_dir, run_name(run_cfg, eta_cfg), "agent.msgpack")
+    if not os.path.exists(path):
+        raise FileNotFoundError(f"{path}: train it with RunConfig(save_agent=True) first")
+    agent_cfg, train_cfg = build_agent_config(run_cfg)
+    transitions, make_eval_env, ds_info = load_dataset(
+        run_cfg.dataset_id, cache_dir=run_cfg.cache_dir)
+    dataset, dataset_size = make_device_dataset(transitions)
+    agent = EtaGFPAgent.create(run_cfg.seed, dataset["observations"][:2],
+                               dataset["actions"][:2], dict(agent_cfg), eta_cfg,
+                               total_steps=train_cfg["offline_steps"])
+    with open(path, "rb") as f:
+        agent = flax.serialization.from_bytes(agent, f.read())
+    return agent, dataset, dataset_size, ds_info, make_eval_env

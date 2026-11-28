@@ -526,3 +526,419 @@ L.append(md(r"""## Reading it
   reasonable start, not an optimum."""))
 L.append(code(ZIP))
 write(L, NB / "03_latent_convex_support_gfp.ipynb")
+
+# ---------------------------------------------------------------------------
+# 04: experiment 1 -- decaying temperature on pen-human vs the authors' eta*
+# ---------------------------------------------------------------------------
+E1 = []
+E1.append(md(r"""# Experiment 1 — a decaying guidance temperature on pen-human
+
+**Question.** Can a guidance temperature that changes during training beat the
+authors' tuned constant $\eta^*$, on the smallest dataset of the paper?
+
+**Task.** `D4RL/pen/human-v2`: 25 human demonstrations (5,000 transitions) of a
+24-joint robot hand rotating a pen to a target orientation. Score = normalised
+return (0 = random, 100 = expert). The authors' tuned values: $\alpha=3$,
+$\eta^*=10^{-6}$; their GFP reaches **$50.1\pm6.3$** (actor, 8 seeds).
+
+**Protocol.** Exactly the authors' training — their `GFPAgent`, their per-task
+hyperparameters (`gfp_params.csv`), $10^6$ gradient steps, batch 256, 100
+evaluation episodes, final score = the last evaluation — **except $\eta(t)$**:
+
+| run | $\eta(t)$ |
+|---|---|
+| baseline | $\eta^*$ — the authors' training, re-run here with the same seeds |
+| (a) | $5\,\eta^*\,e^{-t/\tau}\,\lvert\cos\omega t\rvert$ |
+| (b) | $5\,\eta^*\,e^{-t/\tau}$ |
+| (c) *extra* | $\eta^*\,(\eta_0/\eta^*)^{e^{-t/\tau_c}}$, $\eta_0=0.1$ — see below |
+
+**Reading $\eta$.** $g=\sigma(\lambda\Delta Q/\eta)$: a *small* $\eta$ is a *sharp*
+filter (strong guidance), a large $\eta$ gives $g\approx\frac12$ for every action
+(no guidance). (a) and (b) start at $5\eta^*$ — softer than the authors — while
+$Q$ is still unreliable, and end much sharper: $\tau=2\cdot10^5$ steps, so
+$\eta$ crosses $\eta^*$ at $t=\tau\ln5\approx3.2\cdot10^5$ and ends at
+$5\eta^*e^{-5}\approx3\cdot10^{-8}$. $\omega=2\pi/2000$ rad/step: $\lvert\cos\omega t\rvert$
+has period 1,000 steps, $\omega\tau\approx630\gg1$.
+
+**One caveat, visible in Sec. 2.** On pen-human $\eta^*=10^{-6}$ already lies in the
+paper's *binary-filter* regime ($\eta\le10^{-5}$, their Fig. 4), and (a), (b) stay
+below $5\cdot10^{-6}$: they mostly re-weight a filter that is already a hard
+mask. Run (c) is the same idea — weak guidance first, strong at the end —
+across the paper's whole range: soft ($\eta\ge10^{-2}$) for the first ~20k
+steps, moderate around 50k, binary from ~150k on. It answers the question if
+(a) and (b) turn out indistinguishable from the baseline.
+
+**Cost.** A run is $10^6$ steps — a few hours on a Colab T4, whatever the
+dataset size. 4 runs × 3 seeds is several sessions: put `OUT_DIR` on Drive;
+finished runs are skipped, interrupted ones resume from their last checkpoint."""))
+E1.append(code(BOOTSTRAP))
+E1.append(code(r"""# --- the dial ----------------------------------------------------------------
+SCOPE = os.environ.get("GFP_SCOPE", "paper")   # "smoke" | "paper"
+SEEDS = (0, 1, 2)       # the paper uses 8; fewer than 3 cannot separate a few points from noise
+RUNS = None             # None = all four; or a subset of the labels printed in Sec. 2
+TASK = "D4RL/pen/human-v2"
+TAU = 200_000.0         # (a), (b): exp(-t/tau)
+OMEGA = 2 * 3.141592653589793 / 2000.0   # (a): |cos(omega t)|, period 1000 steps
+INCLUDE_EXTRA = True    # run (c)
+TAG = "exp1"
+
+""" + OUTDIR + r"""
+
+import jax
+from gfp_eta.config import PRESETS
+HAS_GPU = any(d.platform == "gpu" for d in jax.devices())
+PLANS = {
+    # proves the pipeline end to end on a CPU (~15 min). NOT an experiment.
+    "smoke": dict(preset="smoke", seeds=(0,), checkpoint=200,
+                  overrides=dict(offline_steps=600, eval_interval=300, log_interval=20,
+                                 eval_episodes=4, n_eval_envs=2)),
+    # the authors' budget. log_interval 4,996 (not 5,000) so the logged steps
+    # drift through the 1,000-step |cos| cycle instead of always hitting one phase.
+    "paper": dict(preset="minari_paper", seeds=SEEDS, checkpoint=50_000,
+                  overrides=dict(log_interval=4_996)),
+}
+if not HAS_GPU and SCOPE != "smoke":
+    print("!! no GPU: dropping to SCOPE='smoke'. Runtime -> Change runtime type -> GPU.")
+    SCOPE = "smoke"
+PLAN = PLANS[SCOPE]
+RUNS_DIR, FIG_DIR, TAB_DIR = (os.path.join(OUT_DIR, d) for d in ("runs", "figures", "tables"))
+print(f"SCOPE={SCOPE}: {PRESETS[PLAN['preset']].deviations}")
+print(f"outputs -> {OUT_DIR}")"""))
+E1.append(code(r"""import warnings
+warnings.filterwarnings("ignore", category=UserWarning)
+import numpy as np, pandas as pd, matplotlib.pyplot as plt
+
+from gfp_eta import analysis, plotting, variable_viz as V, exp_schedules as X
+from gfp_eta.config import RunConfig, paper_eta, published_hyperparams, published_scores
+from gfp_eta.experiments import release_memory
+from gfp_eta.train import train
+
+plotting.style()
+for d in (RUNS_DIR, FIG_DIR, TAB_DIR):
+    os.makedirs(d, exist_ok=True)
+def save(fig, name):
+    for ext in ("png", "pdf"):
+        fig.savefig(os.path.join(FIG_DIR, f"{TAG}_{name}.{ext}"), bbox_inches="tight")
+    print(f"saved {FIG_DIR}/{TAG}_{name}.png")
+
+ETA_STAR = paper_eta(TASK)
+PUB = published_scores(TASK)
+hp = published_hyperparams(TASK)
+print(f"authors' setting for {TASK}: alpha={hp['alpha']:g}, eta*={ETA_STAR:g}, "
+      f"batch={hp['batch_size']}, steps={hp['offline_steps']:,}")
+for k, (m, s, n) in PUB.items():
+    print(f"  published {k:20s} {m:5.1f} ± {s:.1f}  ({n} seeds)")"""))
+E1.append(md(r"""---
+## 2. The four temperature schedules
+
+Computed by the training code itself (`gfp_eta.eta.eta_for_step`). Left: the
+whole run, over the paper's three regimes (its Fig. 2); for (a) the shaded band
+is the range $|\cos|$ sweeps. Right: a zoom where the oscillation is visible."""))
+E1.append(code(r"""CFGS = X.schedule_configs(ETA_STAR, tau=TAU, omega=OMEGA, include_extra=INCLUDE_EXTRA)
+if RUNS is not None:
+    CFGS = {k: v for k, v in CFGS.items() if k in RUNS}
+for k, v in CFGS.items():
+    print(f"{k:40s} run tag: {v.describe()}")
+total = PLAN["overrides"].get("offline_steps", PRESETS[PLAN["preset"]].offline_steps)
+fig = X.plot_schedules(CFGS, total, ETA_STAR, zoom_at=int(0.3 * total), zoom_width=max(40, min(4000, total // 10)))
+save(fig, "schedules"); plt.show()"""))
+E1.append(md(r"""---
+## 3. Training
+
+Seed-major order: each seed runs all schedules before the next seed starts, so
+every session ends with complete comparisons."""))
+E1.append(code(r"""for seed in PLAN["seeds"]:
+    for label, cfg in CFGS.items():
+        rc = RunConfig(dataset_id=TASK, preset=PLAN["preset"], seed=seed, save_dir=RUNS_DIR,
+                       checkpoint_interval=PLAN["checkpoint"], **PLAN["overrides"])
+        print(f"\n=== seed {seed} | {label}")
+        log = train(rc, cfg, progress=True)
+        release_memory()
+        f = log.get("final", {})
+        print(f"    -> actor {f.get('actor_final', float('nan')):.1f}   VaBC {f.get('vabc_final', float('nan')):.1f}")"""))
+E1.append(md(r"""---
+## 4. Results
+
+* **compare**: every schedule against the baseline trained here with the same
+  seeds (`*_vs_baseline`, Welch's t-test `*_p_value` when there are ≥ 2 seeds) and
+  against the paper (`*_vs_paper`).
+* **paired differences**: schedule minus baseline, seed by seed. The grey band is
+  the paper's own seed spread: a difference inside it is not a difference.
+* **scores**, **learning curves**, and **what the filter did** (sharpness, the
+  fraction of the batch VaBC trains on, the win rate, the authors' $P(g>\delta)$)."""))
+E1.append(code(r"""tags = {v.describe() for v in CFGS.values()}
+logs = [l for l in analysis.load_logs(RUNS_DIR)
+        if l["run_config"]["dataset_id"] == TASK and l["run_config"]["preset"] == PLAN["preset"]
+        and not l["run_config"].get("tag") and l["run_name"].split("__")[2] in tags]
+runs, evals, metrics = analysis.runs_frame(logs), analysis.evals_frame(logs), analysis.metrics_frame(logs)
+print(f"{len(runs)} finished runs:", runs.groupby('eta_tag').size().to_dict())
+cmp = X.compare(runs, TASK, PUB)
+cmp.to_csv(os.path.join(TAB_DIR, f"{TAG}_compare.csv"), index=False)
+display(cmp.style.format(precision=2, na_rep="-").hide(axis="index"))"""))
+E1.append(code(r"""if len(runs):
+    fig = X.paired_differences(runs, TASK, PUB); save(fig, "paired_differences"); plt.show()
+    fig = V.scores(runs, TASK, include_constant=True); save(fig, "scores"); plt.show()
+    fig = V.learning_curves(evals, TASK, include_constant=True); save(fig, "learning_curves"); plt.show()
+    fig = V.eta_traces(metrics, TASK, include_constant=True); save(fig, "filter_over_training"); plt.show()"""))
+E1.append(md(r"""## Reading it
+
+* **Did a schedule help?** Only if its paired differences are positive for every
+  seed and its mean difference is outside the grey band (the paper's seed std);
+  with 3 seeds, `p_value` < 0.05 is a further check, not a guarantee.
+* **Why (a), (b) may match the baseline**: in the filter panels, the baseline's
+  sharpness is ~1 and $P(g>0.01)\approx P(g>0.75)$ — a binary mask. Making $\eta$
+  smaller cannot make a binary mask sharper; it only changes the first few
+  thousand steps, where $5\eta^*$ is still binary. Run (c) is the one that
+  actually changes the regime early on.
+* The baseline is the authors' training re-run here; it should land near the
+  paper's 50.1. If it does not, every comparison is against this run, not the
+  paper's number — same seeds, same hardware, same code."""))
+E1.append(code(ZIP))
+write(E1, NB / "04_exp1_decaying_eta_pen_human.ipynb")
+
+# ---------------------------------------------------------------------------
+# 05: experiment 2 -- latent GFP with a two-mode prior, on cube-double-play
+# ---------------------------------------------------------------------------
+E2 = []
+E2.append(md(r"""# Experiment 2 — latent GFP with a two-mode prior
+
+**The bias.** GFP's VaBC policy $\pi_\omega$ is a flow-matching model on raw actions.
+Flow matching learns the velocity $v(x,t)=\mathbb E[a-x_0\mid x_t=x]$: the
+*average* of all the straight noise-to-action paths that pass through $x$. If in
+some state two different actions $a_1$ and $a_2$ are both good, paths toward
+$a_1$ and toward $a_2$ cross, their average points between them, and with the
+authors' 10 Euler steps part of the probability mass lands near
+$\frac{a_1+a_2}{2}$ — an action nobody took. Between two cubes, that grasps
+neither.
+
+**The idea.** Do not flow-match the actions. After the authors' training:
+
+1. **pretrain** GFP exactly like the authors (their agent, hyperparameters and
+   budget) — this gives a critic $Q$ and an actor $\mu_\theta$;
+2. **label** every dataset action with the frozen critic:
+   *good* if $g(s,a)>\frac12$, i.e. $Q(s,a)>Q(s,\mu_\theta(s,z))$ (it beats the
+   actor's proposal), *bad* otherwise;
+3. **VAE only**: encoder $q(z\mid s,a)$, decoder $a=D(s,z)$, with a prior that
+   is a **mixture of two Gaussians**: white noise $\mathcal N(+x_1,I)$ for good
+   actions, $\mathcal N(-x_1,I)$ for bad ones; then **test the reconstruction**;
+4. **post-train a new guiding policy in the latent space**: a velocity field
+   $v(s,z_t,t)$ by flow matching from $\mathcal N(0,I)$ to the latent codes,
+   weighted like the authors' VaBC loss; to act, integrate it and **decode**.
+
+In the latent space the good actions of a state were pushed into *one*
+Gaussian blob — unimodal and convex — so the flow's paths are close to straight
+and the sampling is sharper; the decoder, not the flow, carries the
+multimodality.
+
+**What it cannot do (and is measured).** The decoder is continuous, and a
+continuous map sends a connected blob to a connected set: it must cross the gap
+between $a_1$ and $a_2$ *somewhere*. The latent space can make that crossing
+thin — little probability — not absent. Sec. 4 measures how much mass each
+policy puts between the modes.
+
+**The dataset: `cube-double-play-singletask-task2-v0`** (OGBench; a robot arm
+moves two cubes; success rate). Sec. 0 shows why: among the authors' datasets
+where similar states recur, it has the most states with **two separated groups
+of demonstrated actions** — 5× more than a unimodal cloud of the same shape
+would — because its scripted "play" data picks a random cube and target. And
+the authors' own numbers already show the bias: on this task their one-step
+actor reaches **53.3%**, their flow-matching VaBC **1.8%**."""))
+E2.append(code(BOOTSTRAP))
+E2.append(code(r"""# --- the dial ----------------------------------------------------------------
+SCOPE = os.environ.get("GFP_SCOPE", "paper")   # "smoke" | "paper"
+TASK = "cube-double-play-singletask-task2-v0"
+SEED = 0
+TAG = "exp2"
+
+""" + OUTDIR + r"""
+
+import jax
+from gfp_eta.config import PRESETS
+HAS_GPU = any(d.platform == "gpu" for d in jax.devices())
+PLANS = {
+    # proves the pipeline end to end on a CPU (~15 min). NOT an experiment.
+    "smoke": dict(preset="smoke", checkpoint=200, eval_episodes=4,
+                  overrides=dict(offline_steps=400, eval_interval=400, log_interval=50,
+                                 eval_episodes=4, n_eval_envs=2),
+                  vae=dict(hidden_dims=(128, 128), steps=500), flow=dict(steps=400)),
+    # pretraining = the authors' budget (1e6 steps, 100 episodes, mean of the
+    # evaluations at 80/90/100%); VAE 1e5 steps; latent flow 1e6 steps, the
+    # same number of steps the authors' VaBC gets.
+    "paper": dict(preset="fig4_paper", checkpoint=50_000, eval_episodes=100, overrides={},
+                  vae=dict(steps=100_000), flow=dict(steps=1_000_000)),
+}
+if not HAS_GPU and SCOPE != "smoke":
+    print("!! no GPU: dropping to SCOPE='smoke'. Runtime -> Change runtime type -> GPU.")
+    SCOPE = "smoke"
+PLAN = PLANS[SCOPE]
+RUNS_DIR, FIG_DIR, TAB_DIR = (os.path.join(OUT_DIR, d) for d in ("runs", "figures", "tables"))
+print(f"SCOPE={SCOPE}: pretraining {PRESETS[PLAN['preset']].deviations}")
+print(f"outputs -> {OUT_DIR}")"""))
+E2.append(code(r"""import warnings
+warnings.filterwarnings("ignore", category=UserWarning)
+import numpy as np, pandas as pd, matplotlib.pyplot as plt, jax.numpy as jnp
+
+from gfp_eta import analysis, plotting
+from gfp_eta.config import RunConfig, build_agent_config, paper_eta, published_scores
+from gfp_eta.eta import EtaConfig
+from gfp_eta.train import train, load_trained_agent
+from latent_gfp import bimodal as B, bimodal_viz as BV, multimodality as M
+
+plotting.style()
+for d in (RUNS_DIR, FIG_DIR, TAB_DIR):
+    os.makedirs(d, exist_ok=True)
+def save(fig, name):
+    for ext in ("png", "pdf"):
+        fig.savefig(os.path.join(FIG_DIR, f"{TAG}_{name}.{ext}"), bbox_inches="tight")
+    print(f"saved {FIG_DIR}/{TAG}_{name}.png")
+PUB = published_scores(TASK)
+for k, (m, s, n) in PUB.items():
+    print(f"published {k:20s} {m:5.1f} ± {s:.1f}  ({n} seeds)")"""))
+E2.append(md(r"""---
+## 0. Which dataset shows the bias?
+
+For 3,000 random states of each candidate (all from the authors' benchmark),
+the actions of the 16 most similar states **from 16 different episodes** —
+"what different demonstrations did here". Two corrections matter:
+
+* only states whose neighbours really are similar count (`tight_anchors`,
+  neighbour distance < 0.35 of a typical distance): on pen-human and the
+  `noisy` datasets almost no state is revisited, so "different actions" there
+  mostly means "different states";
+* a state counts as **bimodal** only if its actions split into two groups, each
+  with ≥ 25% of them, separated by ≥ 3× their spread — two behaviours with an
+  empty middle, not one cloud with a stray action — and this is compared with
+  a unimodal Gaussian of the same shape (`matched_gaussian`).
+
+Computed offline on all candidates (`output/latent/`); recomputed below on
+the chosen dataset, with the states that show it."""))
+E2.append(code(r"""survey_dir = REPO / "output" / "latent"
+for f in ("multimodality_survey.csv", "balanced_bimodality_survey.csv"):
+    p = survey_dir / f
+    if p.exists():
+        print(f); display(pd.read_csv(p).round(3))"""))
+E2.append(code(r"""ds_name = TASK.replace("-singletask", "").rsplit("-task", 1)[0] + "-v0"
+import ogbench; ogbench.download_datasets([ds_name])
+o, a, e = M.load_for_survey(ds_name)
+SURVEY = M.survey(ds_name, o, a, e, n_anchor=3000, seed=0)
+rep, BIMODAL_IDX, BIMODAL_LABELS = M.bimodality_report(SURVEY)
+print(ds_name, rep)
+if BIMODAL_LABELS is not None and len(BIMODAL_IDX):
+    sel = np.argsort(-SURVEY["_excess"][BIMODAL_IDX])[:8]
+    fig = BV.modes_gallery(SURVEY["_A"][BIMODAL_IDX][sel], BIMODAL_LABELS[sel])
+    save(fig, "bimodal_states"); plt.show()
+del o, a, e"""))
+E2.append(md(r"""---
+## 1. Pretraining: the authors' GFP, unchanged
+
+Their agent, their hyperparameters for this task ($\alpha$, $\eta^*$, batch, discount
+from `gfp_params.csv`), $10^6$ steps, evaluation as in their `main.py`. The
+trained agent is kept: its critic and actor are frozen for the rest."""))
+E2.append(code(r"""ETA_STAR = paper_eta(TASK)
+RC = RunConfig(dataset_id=TASK, preset=PLAN["preset"], seed=SEED, save_dir=RUNS_DIR,
+               checkpoint_interval=PLAN["checkpoint"], save_agent=True, **PLAN["overrides"])
+EC = EtaConfig(mode="constant", eta=ETA_STAR)
+pre_log = train(RC, EC, progress=True)
+f = pre_log["final"]
+print(f"\npretrained GFP (authors' protocol): actor {f['actor_final']:.1f}   VaBC {f['vabc_final']:.1f}")
+AGENT, DS, N, INFO, MAKE_ENV = load_trained_agent(RC, EC)
+AGENT_CFG, _ = build_agent_config(RC)"""))
+E2.append(md(r"""---
+## 2. The VAE with a two-Gaussian prior (the RL agent is frozen)
+
+Labels: $y=\mathbb 1[\lambda\Delta Q>0]$ from the frozen critic (equivalently
+$g>\frac12$ at any $\eta$). Prior: $z\sim\mathcal N(+x_1,I)$ if $y=1$, $\mathcal N(-x_1,I)$
+otherwise, $\lVert x_1\rVert=3$ (the two means 6 standard deviations apart).
+KL weight $\beta=0.01$ (larger values collapse the posterior on actions in
+$[-1,1]$; notebook 03, Sec. 1). Tested on 5% held-out transitions:
+
+* `recon_r2_val`: 1 = perfect reconstruction, 0 = no better than the mean action;
+* `label_accuracy_from_latent`: does the side of the latent space ($\pm x_1$)
+  recover the critic's label?
+* what the critic thinks of actions **decoded from each prior mode**, against
+  the dataset's own actions."""))
+E2.append(code(r"""LAM_DQ = B.critic_labels(AGENT, DS, N, seed=SEED)
+print(f"labels: {np.mean(LAM_DQ > 0):.1%} of dataset actions beat the actor's proposal (good)")
+VCFG = B.BimodalVAEConfig(**PLAN["vae"])
+MODEL, VP, X1, SPLIT, VHIST = B.train_bimodal_vae(DS, N, LAM_DQ, VCFG, seed=SEED,
+                                                   cache_dir=os.path.join(OUT_DIR, "vae"),
+                                                   cache_key=pre_log["run_name"])
+VMET, VARR = B.vae_report(MODEL, VP, X1, AGENT, DS, LAM_DQ, SPLIT, seed=SEED)
+display(pd.Series(VMET).round(4).to_frame("VAE test (held out)"))
+fig = BV.vae_figures(VHIST, VARR, X1); save(fig, "vae_tests"); plt.show()"""))
+E2.append(md(r"""---
+## 3. Post-training: a guiding policy in the latent space
+
+A velocity field $v(s,z_t,t)$ — the authors' `ActorVectorField`, same size and
+learning rate as their VaBC — trained by flow matching from $\mathcal N(0,I)$ to
+the latent codes $\mu(s,a)$ of the dataset, with the authors' VaBC loss
+$\mathbb E[g\,\lVert v-(z_1-z_0)\rVert^2]$ and $g=\sigma(\lambda\Delta Q/\eta^*)$ from the
+frozen critic. To act: $z_0\sim\mathcal N(0,I)$, 10 Euler steps (the authors'
+`flow_steps`), decode. Evaluated at 80/90/100% of post-training, averaged (the
+authors' OGBench rule).
+
+Also evaluated, same evaluator and seeds: the pretrained actor and VaBC, and the
+**prior-mode** policy — no flow at all, just decode $z\sim\mathcal N(+x_1,I)$."""))
+E2.append(code(r"""LATENTS = B.encode_mean(MODEL, VP, DS["observations"], DS["actions"])
+score = B.make_evaluator(TASK, MAKE_ENV, INFO, PLAN["eval_episodes"], seed=SEED + 101)
+FCFG = B.LatentFlowConfig(**PLAN["flow"])
+LATENT_POLICY, FPARAMS, FHIST, FEVALS = B.train_latent_flow(
+    DS, N, LATENTS, LAM_DQ, AGENT_CFG, FCFG, MODEL, VP, seed=SEED, evaluate=score)
+PRIOR_POLICY = B.PriorModePolicy(MODEL, VP, X1)
+
+def three(fn):   # three evaluation rounds, as the authors average three checkpoints
+    return [B.make_evaluator(TASK, MAKE_ENV, INFO, PLAN["eval_episodes"], seed=SEED + 101 + k)(fn)
+            for k in range(3)]
+ev_actor, ev_vabc, ev_prior = three(AGENT.sample_actions), three(AGENT.sample_flow_actions), three(PRIOR_POLICY)
+rows = [
+    ("GFP actor, pretrained here (authors' training)", np.mean(ev_actor), ev_actor),
+    ("GFP VaBC, pretrained here (raw-action flow)", np.mean(ev_vabc), ev_vabc),
+    ("latent flow policy (post-trained)", np.mean([e["score"] for e in FEVALS]), [e["score"] for e in FEVALS]),
+    ("prior mode N(+x1, I), decoded", np.mean(ev_prior), ev_prior),
+]
+RESULTS = pd.DataFrame([dict(policy=r[0], score=r[1], evals=r[2]) for r in rows])
+for k in ("GFP actor (paper)", "GFP VaBC (paper)", "ReBRAC (paper)"):
+    if k in PUB:
+        RESULTS.loc[len(RESULTS)] = dict(policy=k, score=PUB[k][0], evals=f"± {PUB[k][1]:.1f}, 8 seeds")
+RESULTS.to_csv(os.path.join(TAB_DIR, f"{TAG}_scores.csv"), index=False)
+display(RESULTS.style.format({"score": "{:.1f}"}).hide(axis="index"))
+fig = BV.scores_vs_authors(rows, PUB); save(fig, "scores_vs_authors"); plt.show()"""))
+E2.append(md(r"""---
+## 4. The bias itself: where do the actions land at bimodal states?
+
+At the states of Sec. 0 where the dataset has two groups of actions, sample 64
+actions from each policy and measure how far each lands from the nearest
+demonstrated action, in units of the data's own spacing. `off_support` = the
+fraction farther than that spacing (the dataset's own action scores ~0 on this
+test, `data_rate`). The picture shows the same thing: dataset actions (circles)
+and each policy's samples, in the plane of the two groups."""))
+E2.append(code(r"""if BIMODAL_LABELS is not None and len(BIMODAL_IDX):
+    idx = BIMODAL_IDX[np.argsort(-SURVEY["_excess"][BIMODAL_IDX])][:40]
+    A, OBS, ACT = SURVEY["_A"][idx], SURVEY["_obs"][idx], SURVEY["_act"][idx]
+    POLICIES = {"GFP VaBC (raw-action flow)": AGENT.sample_flow_actions,
+                "latent flow policy": LATENT_POLICY.sample_actions,
+                "prior mode": PRIOR_POLICY.sample_actions,
+                "GFP actor": AGENT.sample_actions}
+    bias = pd.DataFrame([dict(policy=k, **B.off_support_rate(fn, OBS, A, ACT, n_samples=64))
+                         for k, fn in POLICIES.items()])
+    bias.to_csv(os.path.join(TAB_DIR, f"{TAG}_off_support.csv"), index=False)
+    display(bias.round(3))
+    fig = BV.samples_at_bimodal_states(A, OBS, POLICIES); save(fig, "samples_at_bimodal_states"); plt.show()
+else:
+    print("no bimodal states found at this scope")"""))
+E2.append(md(r"""## Reading it
+
+* **Did the latent space fix the bias?** Sec. 4: the latent flow's `off_support`
+  rate against the raw-action VaBC's, at the very states where the data is
+  bimodal, and the picture: VaBC's samples between the two groups, the latent
+  policy's on them.
+* **Did it help the score?** Sec. 3: latent flow policy vs the pretrained VaBC
+  (the policy it replaces, same critic), and vs the authors' actor (the policy
+  GFP deploys). One seed: a difference smaller than the paper's std (shown) is
+  not a difference.
+* **Is the VAE sound?** Sec. 2: `recon_r2_val` close to 1, label accuracy well
+  above the share of the majority label, and decoded $+x_1$ samples rated higher by
+  the critic than decoded $-x_1$ samples. If the last fails, the two halves of
+  the latent space do not mean "good" and "bad", and Sec. 3 inherits that."""))
+E2.append(code(ZIP))
+write(E2, NB / "05_exp2_latent_bimodal_prior_cube_double_play.ipynb")

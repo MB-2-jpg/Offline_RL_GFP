@@ -30,15 +30,29 @@ REFS = (  # (label in published_scores, colour, linestyle)
     ("FQL (paper)", P.ROLE["fql"], "--"),
     ("ReBRAC (paper)", P.CATEGORICAL[2], ":"),
 )
-MARKER = {"anneal": "v", "oscillate": "D", "spread": "s", "target_ess": "P",
+MARKER = {"constant": "o", "ramp": "^", "anneal": "v", "oscillate": "D", "spread": "s", "target_ess": "P",
           "target_sharpness": "X", "relative_mass": "o", "policy_gap": "*",
           "policy_dispersion": "h"}
 
 
 def _style(tag, mode):
-    """Colour by family; the reversed anneal (a control) dashed and hollow."""
+    """Colour by family; the reversed anneal (a control) dashed and hollow;
+    the constant-eta baseline in black; the ramp variants told apart."""
+    if mode == "constant":
+        return P.INK, "-", False
+    if mode == "ramp":
+        if "cos" in tag:
+            return P.CATEGORICAL[7], "-", False
+        if tag.startswith("log-decay"):
+            return P.CATEGORICAL[2], "-", False
+        return P.CATEGORICAL[6], "-", False
     reverse = mode == "anneal" and tag.startswith("anneal 1e-05")
     return P.ROLE.get(mode, P.INK), ("--" if reverse else "-"), reverse
+
+
+def _select(df, task, include_constant):
+    sub = df[df.dataset == task]
+    return sub if include_constant else sub[sub.eta_mode != "constant"]
 
 
 def _unit(task):
@@ -57,9 +71,9 @@ def _refs(ax, task, vertical=False, with_label=True):
     return pub
 
 
-def scores(runs: pd.DataFrame, task):
+def scores(runs: pd.DataFrame, task, include_constant=False):
     """Final score of each schedule (mean, and every seed), both policies."""
-    sub = runs[(runs.dataset == task) & (runs.eta_mode != "constant")]
+    sub = _select(runs, task, include_constant)
     g = (sub.groupby(["eta_tag", "eta_mode"])
          .agg(actor=("actor_final", "mean"), vabc=("vabc_final", "mean"))
          .reset_index().sort_values("actor"))
@@ -84,9 +98,9 @@ def scores(runs: pd.DataFrame, task):
     return fig
 
 
-def learning_curves(evals: pd.DataFrame, task):
+def learning_curves(evals: pd.DataFrame, task, include_constant=False):
     """Score over training for each schedule; mean over seeds."""
-    sub = evals[(evals.dataset == task) & (evals.eta_mode != "constant")]
+    sub = _select(evals, task, include_constant)
     fig, axes = plt.subplots(1, 2, figsize=(13, 4.0), sharey=True)
     for ax, policy, title in ((axes[0], "actor", r"actor $\pi_\theta$"),
                               (axes[1], "vabc", r"VaBC $\pi_\omega$")):
@@ -108,9 +122,9 @@ def learning_curves(evals: pd.DataFrame, task):
     return fig
 
 
-def eta_traces(metrics: pd.DataFrame, task, deltas=(0.01, 0.5, 0.75)):
+def eta_traces(metrics: pd.DataFrame, task, deltas=(0.01, 0.5, 0.75), include_constant=False):
     """eta(t) and the filter it produced, per schedule (mean over seeds)."""
-    sub = metrics[(metrics.dataset == task) & (metrics.eta_mode != "constant")]
+    sub = _select(metrics, task, include_constant)
     eta0 = paper_eta(task)
     panels = [("eta/eta", r"$\eta$ used", True),
               ("actor/sharpness", "sharpness $E|2g-1|$\n0 = no filter, 1 = hard mask", False),
@@ -151,9 +165,9 @@ def eta_traces(metrics: pd.DataFrame, task, deltas=(0.01, 0.5, 0.75)):
     return fig
 
 
-def on_eta_axis(runs: pd.DataFrame, task):
+def on_eta_axis(runs: pd.DataFrame, task, include_constant=False):
     """Each schedule at its geometric-mean eta: the axes of the authors' Fig. 4."""
-    sub = runs[(runs.dataset == task) & (runs.eta_mode != "constant")]
+    sub = _select(runs, task, include_constant)
     eta0 = paper_eta(task)
     pub = published_scores(task)
     fig, axes = plt.subplots(1, 2, figsize=(12.5, 4.0), sharey=True)
@@ -181,8 +195,8 @@ def on_eta_axis(runs: pd.DataFrame, task):
     return fig
 
 
-def summary_table(runs: pd.DataFrame, task) -> pd.DataFrame:
-    sub = runs[(runs.dataset == task) & (runs.eta_mode != "constant")]
+def summary_table(runs: pd.DataFrame, task, include_constant=False) -> pd.DataFrame:
+    sub = _select(runs, task, include_constant)
     cols = dict(actor=("actor_final", "mean"), actor_sd=("actor_final", "std"),
                 vabc=("vabc_final", "mean"), vabc_sd=("vabc_final", "std"),
                 seeds=("actor_final", "size"), geomean_eta=("geomean_eta", "mean"))

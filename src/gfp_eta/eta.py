@@ -150,7 +150,7 @@ import jax.numpy as jnp
 from .upstream import nonpytree_field
 
 #: eta = f(training step) only.
-TIME_MODES = ("constant", "anneal", "oscillate")
+TIME_MODES = ("constant", "anneal", "oscillate", "ramp")
 #: eta = f(statistics of the normalised advantage l*dQ).
 DQ_STAT_MODES = ("spread", "target_sharpness", "target_ess")
 #: eta = f(statistics estimated from the actor pi_theta).
@@ -179,6 +179,18 @@ class EtaConfig:
     eta_start: float = nonpytree_field(default=1e-1)
     eta_end: float = nonpytree_field(default=1e-5)
     anneal_steps: int = nonpytree_field(default=0)  # 0 -> the whole run
+
+    # --- "ramp": eta(t) = eta * ramp_scale * f(t) * c(t), c = |cos(omega t)|
+    #     (c = 1 when ramp_omega == 0), with f by ramp_kind:
+    #       "decay"     f = exp(-t/tau)
+    #       "rise"      f = 1 - exp(-t/tau)
+    #       "logdecay"  log-space decay from ramp_start to eta (ramp_scale and
+    #                   c unused): eta(t) = eta * (ramp_start/eta) ** exp(-t/tau)
+    ramp_kind: str = nonpytree_field(default="decay")
+    ramp_scale: float = nonpytree_field(default=1.0)
+    ramp_tau: float = nonpytree_field(default=100_000.0)
+    ramp_omega: float = nonpytree_field(default=0.0)       # radians per step
+    ramp_start: float = nonpytree_field(default=1e-1)
 
     # --- "oscillate" (composable with every mode) ---
     #: half-swing in decades: 1.0 means eta ranges over eta_base * [1/10, 10].
@@ -234,6 +246,10 @@ class EtaConfig:
             raise ValueError(
                 f"unknown osc_shape {self.osc_shape!r}; expected {OSC_SHAPES}"
             )
+        if self.mode == "ramp" and self.ramp_tau <= 0:
+            raise ValueError("mode='ramp' needs ramp_tau > 0")
+        if self.ramp_kind not in ("decay", "rise", "logdecay"):
+            raise ValueError(f"unknown ramp_kind {self.ramp_kind!r}")
         if self.mode == "oscillate" and self.osc_amplitude <= 0.0:
             raise ValueError("mode='oscillate' needs osc_amplitude > 0")
         if self.mode == "policy_dispersion" and self.policy_probe_samples < 2:
@@ -283,6 +299,13 @@ class EtaConfig:
                 tag += f"@{self.anneal_steps:g}"
         elif self.mode == "oscillate":
             tag = f"osc_eta{self.eta:g}"
+        elif self.mode == "ramp":
+            if self.ramp_kind == "logdecay":
+                tag = f"logdecay_eta{self.eta:g}_from{self.ramp_start:g}_tau{self.ramp_tau:g}"
+            else:
+                tag = f"{self.ramp_kind}_eta{self.eta:g}x{self.ramp_scale:g}_tau{self.ramp_tau:g}"
+            if self.ramp_omega:
+                tag += f"_cosw{self.ramp_omega:.3g}"
         elif self.mode == "spread":
             tag = f"spread_u{self.target_logit:g}"
         elif self.mode == "target_sharpness":
@@ -388,6 +411,18 @@ def base_eta(cfg: EtaConfig, state: EtaState, total_steps: int) -> jnp.ndarray:
     """The eta the mode asks for, before the oscillation and the warmup."""
     if cfg.mode == "constant" or cfg.mode == "oscillate":
         return jnp.asarray(cfg.eta, jnp.float32)
+    if cfg.mode == "ramp":
+        step_f = jnp.asarray(state.step, jnp.float32)
+        decay = jnp.exp(-step_f / cfg.ramp_tau)
+        if cfg.ramp_kind == "logdecay":
+            return cfg.eta * jnp.power(cfg.ramp_start / cfg.eta, decay)
+        factor = cfg.ramp_scale * (decay if cfg.ramp_kind == "decay" else 1.0 - decay)
+        if cfg.ramp_omega:
+            # |cos(omega t)|, with the phase reduced exactly: omega * t itself
+            # reaches ~1e4 rad at 1e6 steps, too coarse in float32.
+            turns = step_f * (cfg.ramp_omega / (2.0 * jnp.pi))
+            factor = factor * jnp.abs(jnp.cos(2.0 * jnp.pi * (turns - jnp.floor(turns))))
+        return cfg.eta * factor          # clipped below at eta_min by eta_for_step
     if cfg.mode == "anneal":
         horizon = cfg.anneal_steps if cfg.anneal_steps > 0 else total_steps
         frac = jnp.clip(state.step / max(horizon, 1), 0.0, 1.0)
