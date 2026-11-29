@@ -98,7 +98,7 @@ def compare(runs: pd.DataFrame, task, published=None):
     base = sub[sub.eta_mode == "constant"]
     rows = []
     for tag, g in sub.groupby("eta_tag", sort=False):
-        row = dict(schedule=tag, seeds=len(g))
+        row = dict(schedule=tag, seeds=len(g), _o=int(g.eta_mode.iloc[0] != "constant"))
         for pol in ("actor", "vabc"):
             x = g[f"{pol}_final"].to_numpy(float)
             row[f"{pol}"] = x.mean()
@@ -115,7 +115,6 @@ def compare(runs: pd.DataFrame, task, published=None):
                     row[f"{pol}_vs_paper"] = row[pol] - published[key][0]
         rows.append(row)
     out = pd.DataFrame(rows)
-    out["_o"] = [0 if s.startswith("const") else 1 for s in out.schedule]
     return out.sort_values(["_o", "schedule"]).drop(columns="_o")
 
 
@@ -125,7 +124,7 @@ def paired_differences(runs: pd.DataFrame, task, published=None):
     only if its points sit above 0 for every seed, by more than the spread."""
     sub = runs[runs.dataset == task]
     base = sub[sub.eta_mode == "constant"].set_index("seed")
-    tags = [t for t in sub.eta_tag.unique() if not t.startswith("const")]
+    tags = list(sub[sub.eta_mode != "constant"].eta_tag.unique())
     fig, axes = plt.subplots(1, 2, figsize=(12.5, 0.7 * len(tags) + 1.8), sharey=True)
     for ax, pol in zip(axes, ("actor", "vabc")):
         for i, tag in enumerate(tags):
