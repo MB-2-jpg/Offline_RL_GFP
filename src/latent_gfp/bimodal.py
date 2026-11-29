@@ -77,6 +77,10 @@ class BimodalVAEConfig:
     layer_norm: bool = True
     center_norm: float = 3.0            # ||x1||: the two prior means are 2*3 = 6 sd apart
     beta: float = 0.01                  # KL weight (0.5 collapses the posterior, see notebook 03)
+    # weight of the KL's mean term, 0.5 ||mu - c_y||^2, which is what pulls good
+    # actions to +x1 and bad ones to -x1. None = beta. At beta = 0.01 the pull
+    # loses to reconstruction and the halves do not separate (notebook 05).
+    beta_mean: float | None = None
     lr: float = 3e-4
     batch_size: int = 256
     steps: int = 100_000
@@ -84,7 +88,8 @@ class BimodalVAEConfig:
     val_frac: float = 0.05
 
     def describe(self):
-        return f"bvae_L{self.latent_dim or 'a'}_m{self.center_norm:g}_b{self.beta:g}_n{self.steps}"
+        bm = "" if self.beta_mean is None else f"_bm{self.beta_mean:g}"
+        return f"bvae_L{self.latent_dim or 'a'}_m{self.center_norm:g}_b{self.beta:g}{bm}_n{self.steps}"
 
 
 def _center(L, norm):
@@ -136,8 +141,10 @@ def train_bimodal_vae(dataset, dataset_size, labels, cfg: BimodalVAEConfig, seed
         rec = model.apply(p, b["obs"], z, method=ActionVAE.decode)
         rec_err = jnp.mean(jnp.sum((rec - b["act"]) ** 2, -1))
         c = (2.0 * b["y"][:, None] - 1.0) * x1[None]           # +x1 good, -x1 bad
-        kl = jnp.mean(jnp.sum(0.5 * (jnp.exp(2 * log_std) + (mu - c) ** 2 - 1.0) - log_std, -1))
-        return rec_err + cfg.beta * kl, dict(recon=rec_err, kl=kl)
+        kl_var = jnp.mean(jnp.sum(0.5 * (jnp.exp(2 * log_std) - 1.0) - log_std, -1))
+        kl_mean = jnp.mean(jnp.sum(0.5 * (mu - c) ** 2, -1))
+        bm = cfg.beta if cfg.beta_mean is None else cfg.beta_mean
+        return rec_err + cfg.beta * kl_var + bm * kl_mean, dict(recon=rec_err, kl=kl_var + kl_mean)
 
     @partial(jax.jit, static_argnums=(4,))
     def fused(p, o, k, data, n):
@@ -392,3 +399,26 @@ def make_evaluator(task, make_eval_env, ds_info, episodes, n_envs=10, seed=0):
         pol.sample_actions if hasattr(pol, "sample_actions") else pol, make_eval_env,
         ds_info["ref_scores"], num_eval_episodes=episodes, n_envs=min(n_envs, episodes),
         seed=seed)["normalized_score"]
+
+
+def mode_coverage(sample_fn, obs_anchor, neighbour_actions, group_labels, n_samples=64, seed=0):
+    """At states where the data has two groups of actions: does a policy use both?
+
+    Each sample is assigned to the nearer group centre, or to "between" when it
+    is closer to the midpoint of the two centres than to either. Returns
+    dict(coverage, between): coverage = 2 min(n_A, n_B) / (n_A + n_B), 1 when
+    the two groups are used equally, 0 when one is dropped; between = the
+    fraction of samples in the middle -- the averaging bias itself.
+    """
+    cov, mid = [], []
+    for i in range(len(neighbour_actions)):
+        a, lab = neighbour_actions[i], group_labels[i]
+        c0, c1 = a[lab == 0].mean(0), a[lab == 1].mean(0)
+        m = 0.5 * (c0 + c1)
+        o = jnp.repeat(jnp.asarray(obs_anchor[i])[None], n_samples, axis=0)
+        s = np.asarray(sample_fn(observations=o, seed=jax.random.PRNGKey(seed + i)))
+        d0, d1, dm = (np.linalg.norm(s - c, axis=1) for c in (c0, c1, m))
+        between = dm < np.minimum(d0, d1)
+        n0, n1 = np.sum(~between & (d0 <= d1)), np.sum(~between & (d1 < d0))
+        cov.append(2 * min(n0, n1) / max(n0 + n1, 1)); mid.append(between.mean())
+    return dict(coverage=float(np.mean(cov)), between=float(np.mean(mid)))

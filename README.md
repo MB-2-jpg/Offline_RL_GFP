@@ -132,6 +132,24 @@ the same shape. On this task the authors' own flow-matching VaBC scores 1.8 %,
 against 53.3 % for their actor. The notebook measures how often each policy's
 actions land between the two groups at those states.
 
+## The fair test (notebook 06)
+
+In GFP, VaBC (π_ω) is not the deployed policy. It guides the actor through
+distillation and, on cube-double-play, it also enters the critic's Bellman
+target. Notebook 06 therefore asks whether a latent π_ω gives a better
+**actor**:
+
+1. Two arms start from the same pretrained agent: the authors' GFP, 10⁶ steps.
+2. Both train K more steps (default 2·10⁵) with the authors' losses.
+3. Arm B replaces π_ω with the latent flow (`latent_gfp/guided.py`). Its
+   samples were checked to equal the latent policy's exactly, and the
+   critic/actor parameters are untouched by the swap.
+4. The two-Gaussian prior is strengthened (`beta_mean`) until the latent halves
+   separate.
+5. Mode coverage is measured at bimodal states.
+
+The zip bundles the seed-0 pretrained agent, so its pretraining is skipped.
+
 ## Latent actions with convex support (`src/latent_gfp`, notebook 03)
 
 **Hypothesis.** VaBC is flow matching on raw actions. The learned velocity

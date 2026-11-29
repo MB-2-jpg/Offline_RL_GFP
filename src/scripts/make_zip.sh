@@ -15,6 +15,9 @@ cp -r README.md requirements.txt src notebooks "$TMP/Offline_RL_GFP/"
 mkdir -p "$TMP/Offline_RL_GFP/output/latent"
 cp output/latent/*.csv "$TMP/Offline_RL_GFP/output/latent/" 2>/dev/null || true
 cp output/README.md "$TMP/Offline_RL_GFP/output/"
+if [ -d output/pretrained ]; then          # pretrained agents, so a notebook can skip pretraining
+    cp -r output/pretrained "$TMP/Offline_RL_GFP/output/"
+fi
 rm -f "$TMP/Offline_RL_GFP/notebooks/00_minari_pilot_eta_analysis.ipynb"   # 1.7 MB of old outputs
 find "$TMP" -name __pycache__ -prune -exec rm -rf {} +
 rm -f "$OUT"

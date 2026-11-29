@@ -985,3 +985,244 @@ E2.append(md(r"""## Reading it
   the latent space do not mean "good" and "bad", and Sec. 3 inherits that."""))
 E2.append(code(ZIP))
 write(E2, NB / "05_exp2_latent_bimodal_prior_cube_double_play.ipynb")
+
+# ---------------------------------------------------------------------------
+# 06: the fair test -- does a latent pi_omega give GFP a better actor?
+# ---------------------------------------------------------------------------
+F = []
+F.append(md(r"""# The fair test: does a latent-space $\pi_\omega$ give GFP a better actor?
+
+Experiment 2 compared the latent flow with VaBC *as policies*. But in GFP the
+flow policy $\pi_\omega$ is not what is deployed: it **guides**. The actor distils
+its samples ($\alpha\,\lVert\mu_\theta(s,z)-\pi_\omega(s,z)\rVert^2$) and, on
+cube-double-play (`target_agg = mean`), the critic's Bellman target averages
+$Q$ over the actor's and $\pi_\omega$'s next action. So the right question is:
+**with a better-guided $\pi_\omega$, is the actor better?**
+
+**Design — two arms, one difference.** Both start from **the same pretrained
+agent** (the authors' GFP, $10^6$ steps, their protocol) and train $K$ more
+steps with the authors' losses, $\alpha=1$, $\eta^*=0.01$, same seed:
+
+| arm | $\pi_\omega$ during the $K$ steps |
+|---|---|
+| **A — authors** | their VaBC (raw-action flow), still training |
+| **B — latent-guided** | the latent flow: VAE with the two-Gaussian prior $\mathcal N(\pm x_1, I)$, then a velocity field in its latent space, decoded — frozen |
+
+Only the sampler `compute_flow_actions` differs (checked: arm B's
+$\pi_\omega(s,z)$ equals the latent policy's sample for the same noise $z$, and
+the critic/actor parameters are untouched by the swap). Judged by **the actor**,
+mean of the evaluations at 80/90/100% of the $K$ steps, 100 episodes each (the
+authors' OGBench rule), over several seeds.
+
+**The prior, fixed first.** In experiment 2 the latent halves did not separate
+(label accuracy 0.69 vs 0.65 by chance) because the KL weight 0.01 let
+reconstruction win. Here the pull of each code toward its label's mean
+($\frac12\lVert\mu-(\pm x_1)\rVert^2$) gets its own weight `beta_mean`, increased
+until the halves separate (label accuracy ≥ 0.85) while reconstruction stays
+good ($R^2$ ≥ 0.9).
+
+**Also measured: mode coverage** at the states where the data has two groups
+of actions — does each policy use **both** groups (coverage 1), drop one
+(coverage 0), or land **between** them (the averaging bias)?
+
+**Cost per seed** (Colab T4): pretraining ~95 min — *seed 0 is bundled in the
+zip and skipped* — then VAE 10–40 min, latent flow ~35 min, and the two arms
+~2 × 25 min. Put `OUT_DIR` on Drive for several seeds; every stage is saved and
+skipped when re-run."""))
+F.append(code(BOOTSTRAP))
+F.append(code(r"""# --- the dial ----------------------------------------------------------------
+SCOPE = os.environ.get("GFP_SCOPE", "paper")   # "smoke" | "paper"
+SEEDS = tuple(int(s) for s in os.environ.get("GFP_SEEDS", "0,1,2").split(","))
+K = int(os.environ.get("GFP_K", "200000"))      # continuation steps for both arms
+TASK = "cube-double-play-singletask-task2-v0"
+TAG = "fair"
+
+""" + OUTDIR + r"""
+
+import jax
+from gfp_eta.config import PRESETS
+HAS_GPU = any(d.platform == "gpu" for d in jax.devices())
+PLANS = {
+    # proves the pipeline end to end on a CPU (~15 min). NOT an experiment.
+    "smoke": dict(preset="smoke", checkpoint=200, eval_episodes=2, K=100,
+                  overrides=dict(offline_steps=300, eval_interval=300, log_interval=50,
+                                 eval_episodes=2, n_eval_envs=2),
+                  vae=dict(hidden_dims=(64, 64), steps=300), flow=dict(steps=300), seeds=(0,)),
+    "paper": dict(preset="fig4_paper", checkpoint=50_000, eval_episodes=100, K=K, overrides={},
+                  vae=dict(steps=100_000), flow=dict(steps=1_000_000), seeds=SEEDS),
+}
+if not HAS_GPU and SCOPE != "smoke":
+    print("!! no GPU: dropping to SCOPE='smoke'. Runtime -> Change runtime type -> GPU.")
+    SCOPE = "smoke"
+PLAN = PLANS[SCOPE]
+RUNS_DIR, FIG_DIR, TAB_DIR = (os.path.join(OUT_DIR, d) for d in ("runs", "figures", "tables"))
+FAIR_DIR = os.path.join(OUT_DIR, "fair")
+print(f"SCOPE={SCOPE}: seeds {PLAN['seeds']}, K={PLAN['K']:,} continuation steps per arm")
+print(f"outputs -> {OUT_DIR}")"""))
+F.append(code(r"""import warnings, json, shutil
+warnings.filterwarnings("ignore", category=UserWarning)
+import numpy as np, pandas as pd, matplotlib.pyplot as plt
+
+from gfp_eta import plotting
+from gfp_eta.config import RunConfig, build_agent_config, paper_eta, published_scores
+from gfp_eta.eta import EtaConfig
+from gfp_eta.experiments import release_memory
+from gfp_eta.train import train, load_trained_agent
+from latent_gfp import bimodal as B, guided as G, multimodality as M
+
+plotting.style(); P = plotting
+for d in (RUNS_DIR, FIG_DIR, TAB_DIR, FAIR_DIR):
+    os.makedirs(d, exist_ok=True)
+def save(fig, name):
+    for ext in ("png", "pdf"):
+        fig.savefig(os.path.join(FIG_DIR, f"{TAG}_{name}.{ext}"), bbox_inches="tight")
+    print(f"saved {FIG_DIR}/{TAG}_{name}.png")
+
+# pretrained agents bundled with the project (seed 0): copy them where train() looks
+bundled = REPO / "output" / "pretrained"
+if bundled.is_dir() and SCOPE == "paper":
+    for run in bundled.iterdir():
+        dst = pathlib.Path(RUNS_DIR) / run.name
+        if not (dst / "agent.msgpack").exists():
+            shutil.copytree(run, dst, dirs_exist_ok=True); print(f"using bundled pretrained run {run.name}")
+ETA_STAR = paper_eta(TASK); PUB = published_scores(TASK)
+print(f"eta* = {ETA_STAR}; paper: actor {PUB['GFP actor (paper)'][0]:.1f}, VaBC {PUB['GFP VaBC (paper)'][0]:.1f}")"""))
+F.append(md(r"""---
+## 0. The states where the data has two groups of actions
+
+Used at the end to measure each policy's mode coverage."""))
+F.append(code(r"""import ogbench; ogbench.download_datasets(["cube-double-play-v0"])
+o, a, e = M.load_for_survey("cube-double-play-v0")
+SURVEY = M.survey("cube-double-play-v0", o, a, e, n_anchor=3000, seed=0)
+REP, BI_IDX, BI_LAB = M.bimodality_report(SURVEY); del o, a, e
+print(REP)
+sel = np.argsort(-SURVEY["_excess"][BI_IDX])[:40]
+BI_OBS, BI_A, BI_LAB = SURVEY["_obs"][BI_IDX][sel], SURVEY["_A"][BI_IDX][sel], BI_LAB[sel]"""))
+F.append(md(r"""---
+## 1–4. Per seed: pretrain, VAE (prior checked), latent flow, then the two arms"""))
+F.append(code(r"""def run_seed(seed):
+    out = os.path.join(FAIR_DIR, f"seed{seed}.json")
+    if os.path.exists(out):
+        print(f"seed {seed}: done, loading"); return json.load(open(out))
+    print(f"\n================ seed {seed} ================")
+    # 1. the authors' GFP
+    rc = RunConfig(dataset_id=TASK, preset=PLAN["preset"], seed=seed, save_dir=RUNS_DIR,
+                   checkpoint_interval=PLAN["checkpoint"], save_agent=True, **PLAN["overrides"])
+    ec = EtaConfig(mode="constant", eta=ETA_STAR)
+    pre = train(rc, ec, progress=True)
+    agent, ds, n, info, mk = load_trained_agent(rc, ec)
+    acfg, _ = build_agent_config(rc)
+    # 2. labels from the frozen critic, VAE with the prior pull increased until it bites
+    lam = B.critic_labels(agent, ds, n, seed=seed)
+    for bm in (0.3, 1.0, 3.0):
+        vcfg = B.BimodalVAEConfig(beta_mean=bm, **PLAN["vae"])
+        model, vp, x1, split, vhist = B.train_bimodal_vae(ds, n, lam, vcfg, seed=seed,
+                                                           cache_dir=os.path.join(OUT_DIR, "vae"),
+                                                           cache_key=pre["run_name"])
+        vmet, _ = B.vae_report(model, vp, x1, agent, ds, lam, split, seed=seed)
+        print(f"    beta_mean={bm}: label accuracy {vmet['label_accuracy_from_latent']:.3f} "
+              f"(chance {max(vmet['frac_good_labels'], 1 - vmet['frac_good_labels']):.3f}), "
+              f"recon R2 {vmet['recon_r2_val']:.3f}")
+        if vmet["label_accuracy_from_latent"] >= 0.85 and vmet["recon_r2_val"] >= 0.9:
+            break
+    # 3. the latent flow (the authors' VaBC loss in the latent space)
+    lat = B.encode_mean(model, vp, ds["observations"], ds["actions"])
+    pol, fparams, _, _ = B.train_latent_flow(ds, n, lat, lam, acfg, B.LatentFlowConfig(**PLAN["flow"]),
+                                             model, vp, seed=seed)
+    # 4. the two arms, from the same pretrained agent
+    score = B.make_evaluator(TASK, mk, info, PLAN["eval_episodes"], seed=seed + 101)
+    arms = {}
+    for label, start in (("A_authors", agent),
+                         ("B_latent", G.LatentGuidedAgent.from_agent(agent, pol.net, fparams, model, vp,
+                                                                     pol.flow_steps))):
+        trained, rec = G.continue_training(start, ds, n, acfg["batch_size"], PLAN["K"], score, label=label)
+        cov_pi = B.mode_coverage(trained.sample_flow_actions, BI_OBS, BI_A, BI_LAB)
+        cov_actor = B.mode_coverage(trained.sample_actions, BI_OBS, BI_A, BI_LAB)
+        rec.update(coverage_pi_omega=cov_pi, coverage_actor=cov_actor)
+        arms[label] = rec
+        release_memory()
+    result = dict(seed=seed, pretrained_actor=pre["final"]["actor_final"],
+                  pretrained_vabc=pre["final"]["vabc_final"], vae=vmet, beta_mean=bm, arms=arms)
+    json.dump(result, open(out, "w"), indent=1, default=float)
+    return result
+
+RESULTS = [run_seed(s) for s in PLAN["seeds"]]"""))
+F.append(md(r"""---
+## 5. Results
+
+* **the actor of each arm** (the deployed policy), per seed and paired;
+* $\pi_\omega$ itself in each arm;
+* **mode coverage** at the bimodal states: coverage (1 = both groups used, 0 =
+  one dropped) and the fraction of samples *between* the groups."""))
+F.append(code(r"""rows = []
+for r in RESULTS:
+    for arm, rec in r["arms"].items():
+        rows.append(dict(seed=r["seed"], arm=arm, actor=rec["actor_final"], pi_omega=rec["pi_omega_final"],
+                         cov_pi=rec["coverage_pi_omega"]["coverage"], between_pi=rec["coverage_pi_omega"]["between"],
+                         cov_actor=rec["coverage_actor"]["coverage"], between_actor=rec["coverage_actor"]["between"],
+                         pretrained_actor=r["pretrained_actor"], label_acc=r["vae"]["label_accuracy_from_latent"]))
+T = pd.DataFrame(rows); T.to_csv(os.path.join(TAB_DIR, f"{TAG}_results.csv"), index=False)
+display(T.round(3))
+summary = T.groupby("arm")[["actor", "pi_omega", "cov_pi", "between_pi", "cov_actor"]].agg(["mean", "std"]).round(2)
+display(summary)
+w = T.pivot(index="seed", columns="arm", values="actor")
+if {"A_authors", "B_latent"} <= set(w.columns):
+    d = (w["B_latent"] - w["A_authors"]).dropna()
+    print(f"actor, B - A per seed: {np.round(d.values, 1)}  mean {d.mean():+.1f}")
+    if len(d) >= 2:
+        from scipy.stats import ttest_rel
+        print(f"paired t-test p = {ttest_rel(w['B_latent'], w['A_authors']).pvalue:.3f}  ({len(d)} seeds)")"""))
+F.append(code(r"""C = {"A_authors": P.ROLE["vabc"], "B_latent": P.CATEGORICAL[2]}
+NAME = {"A_authors": "A: authors' VaBC guides", "B_latent": "B: latent flow guides"}
+fig, axes = plt.subplots(1, 3, figsize=(16, 4))
+ax = axes[0]
+for i, arm in enumerate(("A_authors", "B_latent")):
+    s = T[T.arm == arm]
+    ax.scatter(s.actor, [i] * len(s), s=50, color=C[arm], zorder=3)
+    ax.plot([s.actor.mean()] * 2, [i - .3, i + .3], color=C[arm], lw=3)
+m, sd = PUB["GFP actor (paper)"][:2]; ax.axvspan(m - sd, m + sd, color=P.INK, alpha=.07, lw=0)
+ax.axvline(m, color=P.INK_MUTED, ls="--", lw=1)
+ax.set_yticks([0, 1]); ax.set_yticklabels([NAME["A_authors"], NAME["B_latent"]])
+P.finish(ax, title="ACTOR success (dots = seeds; band = paper ± std)", xlabel="success rate (%)", legend=False)
+ax = axes[1]
+for seed, g in T.groupby("seed"):
+    g = g.set_index("arm")
+    if {"A_authors", "B_latent"} <= set(g.index):
+        ax.plot([0, 1], [g.loc["A_authors", "actor"], g.loc["B_latent", "actor"]], "o-", color=P.INK_MUTED)
+ax.set_xticks([0, 1]); ax.set_xticklabels(["A", "B"]); ax.set_xlim(-.3, 1.3)
+P.finish(ax, title="actor, paired by seed", ylabel="success rate (%)", legend=False)
+ax = axes[2]
+x = np.arange(2); wdt = .35
+for j, (col, lbl) in enumerate((("cov_pi", "coverage of both groups"), ("between_pi", "share between groups"))):
+    vals = [T[T.arm == a][col].mean() for a in ("A_authors", "B_latent")]
+    ax.bar(x + (j - .5) * wdt, vals, wdt, color=[C["A_authors"], C["B_latent"]], alpha=1 - .45 * j,
+           edgecolor=P.INK, lw=.6, label=lbl)
+ax.set_xticks(x); ax.set_xticklabels(["π_ω in A", "π_ω in B"]); ax.set_ylim(0, 1)
+P.finish(ax, title="π_ω at bimodal states (solid: coverage, light: between)", legend=False)
+fig.tight_layout(); save(fig, "actor_and_coverage"); plt.show()
+
+fig, axes = plt.subplots(1, 2, figsize=(13, 3.8), sharey=True)
+for ax, key in zip(axes, ("actor", "pi_omega")):
+    for r in RESULTS:
+        for arm, rec in r["arms"].items():
+            ev = pd.DataFrame(rec["evals"])
+            ax.plot(ev.step, ev[key], "o-", color=C[arm], alpha=.7, label=NAME[arm] if r is RESULTS[0] else None)
+    P.finish(ax, title=f"{key} during the K continuation steps", xlabel="continuation step",
+             ylabel="success rate (%)", legend=False)
+axes[0].legend(fontsize=8)
+fig.tight_layout(); save(fig, "continuation_evals"); plt.show()"""))
+F.append(md(r"""## Reading it
+
+* **The answer** is the paired actor difference B − A. A positive mean over
+  ≥ 3 seeds, larger than the seed-to-seed spread, means the latent $\pi_\omega$
+  makes GFP's deployed policy better.
+* Arm A is not "the pretrained actor": it trains the same $K$ extra steps,
+  so "more training" is not mistaken for "better guidance".
+* **Coverage** separates the two ways a flow policy can mishandle two good
+  actions: landing *between* them (the averaging bias) or *dropping* one.
+* If the prior check printed accuracy < 0.85 for every `beta_mean`, the
+  critic's good/bad labels carry little signal on this task (they did in
+  experiment 2: Q differences of ~1 in 150), and the latent space cannot be
+  organised by them — a result about the labels, not the method."""))
+F.append(code(ZIP.replace('f"gfp_{TAG}_output"', 'f"gfp_{TAG}_output"')))
+write(F, NB / "06_fair_test_latent_guided_actor.ipynb")

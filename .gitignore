@@ -7,3 +7,5 @@ __pycache__/
 output/cache/
 # run logs (output/runs/*/log.json) are small and ARE committed: they hold the
 # full configuration of every result, so figures can be rebuilt without a GPU.
+# pretrained agents bundled into the zip (60 MB each); not committed
+output/pretrained/
