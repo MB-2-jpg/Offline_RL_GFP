@@ -1112,6 +1112,13 @@ PLAN = PLANS[SCOPE]
 RUNS_DIR, FIG_DIR, TAB_DIR = (os.path.join(OUT_DIR, d) for d in ("runs", "figures", "tables"))
 FAIR_DIR = os.path.join(OUT_DIR, "fair")
 print(f"SCOPE={SCOPE}: seeds {PLAN['seeds']}, K={PLAN['K']:,} continuation steps per arm")
+# is the GPU really doing the work? a 4096x4096 matmul takes ~10 ms on a T4, ~1 s on a CPU
+import time as _t, jax.numpy as _jnp
+_x = _jnp.ones((4096, 4096)); (_x @ _x).block_until_ready(); _t0 = _t.time()
+for _ in range(5): (_x @ _x).block_until_ready()
+_ms = (_t.time() - _t0) / 5 * 1e3
+print(f"JAX backend: {jax.default_backend()}  devices: {jax.devices()}  matmul 4096^2: {_ms:.0f} ms"
+      + ("   <-- slow: this is not running on the GPU" if _ms > 200 else ""))
 print(f"outputs -> {OUT_DIR}")"""))
 F.append(code(r"""import warnings, json, shutil
 warnings.filterwarnings("ignore", category=UserWarning)
@@ -1155,9 +1162,10 @@ BI_OBS, BI_A, BI_LAB = SURVEY["_obs"][BI_IDX][sel], SURVEY["_A"][BI_IDX][sel], B
 F.append(md(r"""---
 ## 1–4. Per seed: pretrain, VAE (prior checked), latent flow, then the two arms"""))
 F.append(code(r"""def run_seed(seed):
-    out = os.path.join(FAIR_DIR, f"seed{seed}.json")
+    # the budget is part of the name: a smoke result must never stand in for a real one
+    out = os.path.join(FAIR_DIR, f"seed{seed}__{PLAN['preset']}__K{PLAN['K']}.json")
     if os.path.exists(out):
-        print(f"seed {seed}: done, loading"); return json.load(open(out))
+        print(f"seed {seed}: done ({os.path.basename(out)}), loading"); return json.load(open(out))
     print(f"\n================ seed {seed} ================")
     # 1. the authors' GFP
     rc = RunConfig(dataset_id=TASK, preset=PLAN["preset"], seed=seed, save_dir=RUNS_DIR,
