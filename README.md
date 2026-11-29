@@ -141,9 +141,11 @@ target. Notebook 06 therefore asks whether a latent π_ω gives a better
 
 1. Two arms start from the same pretrained agent: the authors' GFP, 10⁶ steps.
 2. Both train K more steps (default 2·10⁵) with the authors' losses.
-3. Arm B replaces π_ω with the latent flow (`latent_gfp/guided.py`). Its
-   samples were checked to equal the latent policy's exactly, and the
-   critic/actor parameters are untouched by the swap.
+3. Arm B replaces π_ω with the latent flow **in the actor's distillation
+   target only** (`latent_gfp/guided.py`). The critic's Bellman target keeps
+   the authors' VaBC in both arms. When the frozen latent policy also fed the
+   critic's target, Q diverged to NaN: the critic over-valued actions it never
+   sees in the data.
 4. The two-Gaussian prior is strengthened (`beta_mean`) until the latent halves
    separate.
 5. Mode coverage is measured at bimodal states.

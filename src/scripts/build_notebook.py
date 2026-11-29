@@ -1051,11 +1051,16 @@ steps with the authors' losses, $\alpha=1$, $\eta^*=0.01$, same seed:
 | arm | $\pi_\omega$ during the $K$ steps |
 |---|---|
 | **A — authors** | their VaBC (raw-action flow), still training |
-| **B — latent-guided** | the latent flow: VAE with the two-Gaussian prior $\mathcal N(\pm x_1, I)$, then a velocity field in its latent space, decoded — frozen |
+| **B — latent-guided** | **for the actor's distillation target only**: the latent flow (VAE with the two-Gaussian prior $\mathcal N(\pm x_1, I)$, then a velocity field in its latent space, decoded — frozen) |
 
-Only the sampler `compute_flow_actions` differs (checked: arm B's
-$\pi_\omega(s,z)$ equals the latent policy's sample for the same noise $z$, and
-the critic/actor parameters are untouched by the swap). Judged by **the actor**,
+The critic's Bellman target keeps the authors' VaBC in **both** arms, so critic
+training is identical and only the actor's guidance differs. (A first version
+also fed the frozen latent policy's actions into the critic's target: the
+critic, never trained on such actions, over-valued them and diverged to NaN
+within $2\cdot10^4$ steps — the classic offline-RL extrapolation failure. Each arm
+now stops and says so if its training ever goes non-finite.) Checked: arm B's
+distillation target equals the latent policy's sample for the same noise $z$,
+and the swap leaves the critic and actor parameters untouched. Judged by **the actor**,
 mean of the evaluations at 80/90/100% of the $K$ steps, 100 episodes each (the
 authors' OGBench rule), over several seeds.
 
@@ -1163,7 +1168,8 @@ F.append(md(r"""---
 ## 1–4. Per seed: pretrain, VAE (prior checked), latent flow, then the two arms"""))
 F.append(code(r"""def run_seed(seed):
     # the budget is part of the name: a smoke result must never stand in for a real one
-    out = os.path.join(FAIR_DIR, f"seed{seed}__{PLAN['preset']}__K{PLAN['K']}.json")
+    # v2: pi_omega swapped for the actor's guidance only (v1 also fed the critic and diverged)
+    out = os.path.join(FAIR_DIR, f"seed{seed}__{PLAN['preset']}__K{PLAN['K']}__v2.json")
     if os.path.exists(out):
         print(f"seed {seed}: done ({os.path.basename(out)}), loading"); return json.load(open(out))
     print(f"\n================ seed {seed} ================")
@@ -1176,6 +1182,8 @@ F.append(code(r"""def run_seed(seed):
     acfg, _ = build_agent_config(rc)
     # 2. labels from the frozen critic, VAE with the prior pull increased until it bites
     lam = B.critic_labels(agent, ds, n, seed=seed)
+    ok = lambda m: m["label_accuracy_from_latent"] >= 0.85 and m["recon_r2_val"] >= 0.9
+    cands = []
     for bm in (0.3, 1.0, 3.0):
         vcfg = B.BimodalVAEConfig(beta_mean=bm, **PLAN["vae"])
         model, vp, x1, split, vhist = B.train_bimodal_vae(ds, n, lam, vcfg, seed=seed,
@@ -1185,8 +1193,15 @@ F.append(code(r"""def run_seed(seed):
         print(f"    beta_mean={bm}: label accuracy {vmet['label_accuracy_from_latent']:.3f} "
               f"(chance {max(vmet['frac_good_labels'], 1 - vmet['frac_good_labels']):.3f}), "
               f"recon R2 {vmet['recon_r2_val']:.3f}")
-        if vmet["label_accuracy_from_latent"] >= 0.85 and vmet["recon_r2_val"] >= 0.9:
+        cands.append((bm, model, vp, x1, split, vmet))
+        if ok(vmet):
             break
+    # the first that separates the halves; if none does, the best reconstruction
+    # (a decoder that misplaces actions would guide the actor off the data)
+    bm, model, vp, x1, split, vmet = next((c for c in cands if ok(c[5])),
+                                           max(cands, key=lambda c: c[5]["recon_r2_val"]))
+    print(f"    -> using beta_mean={bm}" + ("" if ok(vmet) else
+          "  (no setting separated the halves: the critic's labels carry little signal here)"))
     # 3. the latent flow (the authors' VaBC loss in the latent space)
     lat = B.encode_mean(model, vp, ds["observations"], ds["actions"])
     pol, fparams, _, _ = B.train_latent_flow(ds, n, lat, lam, acfg, B.LatentFlowConfig(**PLAN["flow"]),
@@ -1198,11 +1213,15 @@ F.append(code(r"""def run_seed(seed):
                          ("B_latent", G.LatentGuidedAgent.from_agent(agent, pol.net, fparams, model, vp,
                                                                      pol.flow_steps))):
         trained, rec = G.continue_training(start, ds, n, acfg["batch_size"], PLAN["K"], score, label=label)
-        cov_pi = B.mode_coverage(trained.sample_flow_actions, BI_OBS, BI_A, BI_LAB)
+        guide = getattr(trained, "sample_latent_actions", trained.sample_flow_actions)
+        cov_pi = B.mode_coverage(guide, BI_OBS, BI_A, BI_LAB)
         cov_actor = B.mode_coverage(trained.sample_actions, BI_OBS, BI_A, BI_LAB)
         rec.update(coverage_pi_omega=cov_pi, coverage_actor=cov_actor)
         arms[label] = rec
         release_memory()
+    for label, rec in arms.items():
+        if rec.get("diverged_at") is not None:
+            print(f"    !! arm {label} diverged at step {rec['diverged_at']}: its scores are not a result")
     result = dict(seed=seed, pretrained_actor=pre["final"]["actor_final"],
                   pretrained_vabc=pre["final"]["vabc_final"], vae=vmet, beta_mean=bm, arms=arms)
     json.dump(result, open(out, "w"), indent=1, default=float)
@@ -1220,6 +1239,7 @@ F.append(code(r"""rows = []
 for r in RESULTS:
     for arm, rec in r["arms"].items():
         rows.append(dict(seed=r["seed"], arm=arm, actor=rec["actor_final"], pi_omega=rec["pi_omega_final"],
+                         diverged_at=rec.get("diverged_at"),
                          cov_pi=rec["coverage_pi_omega"]["coverage"], between_pi=rec["coverage_pi_omega"]["between"],
                          cov_actor=rec["coverage_actor"]["coverage"], between_actor=rec["coverage_actor"]["between"],
                          pretrained_actor=r["pretrained_actor"], label_acc=r["vae"]["label_accuracy_from_latent"]))
