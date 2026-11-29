@@ -94,7 +94,6 @@ if REPO is None:                                     # last resort: the public r
 SRC = REPO / "src"
 sys.path.insert(0, str(SRC))
 os.chdir(REPO)
-os.environ.setdefault("MUJOCO_GL", "egl")
 IN_COLAB = "google.colab" in sys.modules
 print(f"project: {REPO}\ncolab  : {IN_COLAB}")
 
@@ -104,7 +103,30 @@ if IN_COLAB or missing:
     print(f"\ninstalling (3-5 min; idempotent){' -- missing: ' + ', '.join(missing) if missing else ''}")
     r = subprocess.run(["bash", str(SRC / "scripts/setup_colab.sh")])
     if r.returncode != 0:
-        raise SystemExit("setup incomplete: read the fix printed above, then Run all again.")"""
+        raise SystemExit("setup incomplete: read the fix printed above, then Run all again.")
+
+# MuJoCo's OpenGL backend. Evaluation never renders, but MUJOCO_GL=egl on a
+# machine without the EGL library crashes environment creation. So test, in a
+# fresh process, which setting lets the real evaluation environments run.
+PROBE = (
+    "import gymnasium, gymnasium_robotics, ogbench\n"
+    "gymnasium.register_envs(gymnasium_robotics)\n"
+    "for e in (gymnasium.make('AdroitHandPen-v1'),\n"
+    "          ogbench.make_env_and_datasets('cube-double-play-singletask-task2-v0', env_only=True)):\n"
+    "    e.reset(seed=0); e.step(e.action_space.sample()); e.close()\n")
+if "MUJOCO_GL" not in os.environ:
+    for gl in ("egl", "osmesa", None):
+        env = {k: v for k, v in os.environ.items() if k != "MUJOCO_GL"}
+        if gl:
+            env["MUJOCO_GL"] = gl
+        if subprocess.run([sys.executable, "-c", PROBE], env=env, capture_output=True).returncode == 0:
+            if gl:
+                os.environ["MUJOCO_GL"] = gl
+            break
+    else:
+        raise SystemExit("no MuJoCo setting can run the evaluation environments here; "
+                         "try: apt-get install -y libegl1 libgl1 libosmesa6, then Run all again")
+print(f"MUJOCO_GL: {os.environ.get('MUJOCO_GL', '(unset: no rendering backend, none needed)')}")"""
 
 OUTDIR = r"""# Where runs, figures and tables go. On Colab, a Drive folder survives a
 # disconnect, and runs resume from it (finished runs are skipped, unfinished

@@ -76,9 +76,14 @@ def train(
     if os.path.exists(log_path) and not force:
         with open(log_path) as f:
             log = json.load(f)
-        if progress:
-            print(f"[skip] {name} (log.json exists)")
-        return log
+        if log.get("eval_error") or log.get("final", {}).get("eval_error"):
+            # a run without scores is not a result: train it again
+            print(f"[redo] {name}: its evaluation had failed "
+                  f"({log.get('eval_error') or log['final']['eval_error']})")
+        else:
+            if progress:
+                print(f"[skip] {name} (log.json exists)")
+            return log
 
     agent_cfg, train_cfg = build_agent_config(run_cfg)
     steps = train_cfg["offline_steps"]
@@ -119,6 +124,22 @@ def train(
     # first failure is recorded, evaluation is switched off for the rest of the
     # run, and the guidance diagnostics (which is what the temperature study
     # reads) are still logged and written out.
+    # Fail in one second, not after 100k steps: build and step the evaluation
+    # environment before training. (A missing EGL/OpenGL library used to
+    # surface only at the first evaluation and cost the run its scores.)
+    try:
+        _env = make_eval_env()
+        _env.reset(seed=0)
+        _env.step(_env.action_space.sample())
+        _env.close()
+    except Exception as exc:
+        raise RuntimeError(
+            f"the evaluation environment cannot run here ({type(exc).__name__}: {exc}).\n"
+            f"MUJOCO_GL={os.environ.get('MUJOCO_GL')!r}. Evaluation needs no rendering: "
+            f"restart the kernel and run the notebook's first cell again (it picks a "
+            f"working MUJOCO_GL), or set MUJOCO_GL=osmesa / unset it before any import."
+        ) from exc
+
     eval_state = {"error": None}
 
     def do_eval(step, t0):
