@@ -56,23 +56,38 @@ SCHEDULES = r"""| schedule | $\eta$ during training | question |
 Every run trains **from scratch** (fresh networks) on the authors' dataset, with
 the authors' per-task hyperparameters; only $\eta$ differs from their protocol."""
 
-BOOTSTRAP = r"""# --- bootstrap: find (or clone) the repository, install on Colab ----------
-import os, pathlib, subprocess, sys
+BOOTSTRAP = r"""# --- bootstrap: find the project (folder, uploaded zip, or GitHub) and install -
+import glob, importlib.util, os, pathlib, subprocess, sys, zipfile
 
-REPO_URL = "https://github.com/MB-2-jpg/Offline_RL_GFP.git"
 MARKER = "src/gfp_eta/agent.py"
+REPO_URL = "https://github.com/MB-2-jpg/Offline_RL_GFP.git"
+ZIP_PLACES = ("/content/*.zip", "./*.zip", "../*.zip", "/workspace/*.zip",
+              "/content/drive/MyDrive/*.zip", os.path.expanduser("~/*.zip"))
 
 def find_repo():
     here = pathlib.Path.cwd().resolve()
     for cand in [here, *here.parents][:4] + [pathlib.Path("/content/Offline_RL_GFP")]:
         if (cand / MARKER).exists():
             return cand
+    for pattern in ZIP_PLACES:                       # an uploaded zip of the project
+        for z in sorted(glob.glob(pattern)):
+            try:
+                with zipfile.ZipFile(z) as zf:
+                    hits = [n for n in zf.namelist() if n.endswith(MARKER)]
+                    if not hits:
+                        continue
+                    dest = pathlib.Path("/content" if os.path.isdir("/content") else ".").resolve()
+                    print(f"extracting {z} -> {dest}")
+                    zf.extractall(dest)
+                    return (dest / hits[0][: -len(MARKER)]).resolve()
+            except zipfile.BadZipFile:
+                continue
     return None
 
 REPO = find_repo()
-if REPO is None:
+if REPO is None:                                     # last resort: the public repository
     dest = pathlib.Path("/content/Offline_RL_GFP" if os.path.isdir("/content") else "Offline_RL_GFP")
-    print(f"cloning {REPO_URL} -> {dest}")
+    print(f"no project folder or zip found; cloning {REPO_URL} -> {dest}")
     subprocess.run(["git", "clone", "--depth", "1", REPO_URL, str(dest)], check=True)
     REPO = dest.resolve()
 
@@ -81,10 +96,12 @@ sys.path.insert(0, str(SRC))
 os.chdir(REPO)
 os.environ.setdefault("MUJOCO_GL", "egl")
 IN_COLAB = "google.colab" in sys.modules
-print(f"repo : {REPO}\ncolab: {IN_COLAB}")
+print(f"project: {REPO}\ncolab  : {IN_COLAB}")
 
-if IN_COLAB:
-    print("\ninstalling (3-5 min; idempotent)...")
+missing = [m for m in ("jax", "flax", "optax", "ogbench", "minari", "gymnasium_robotics", "omegaconf")
+           if importlib.util.find_spec(m) is None]
+if IN_COLAB or missing:
+    print(f"\ninstalling (3-5 min; idempotent){' -- missing: ' + ', '.join(missing) if missing else ''}")
     r = subprocess.run(["bash", str(SRC / "scripts/setup_colab.sh")])
     if r.returncode != 0:
         raise SystemExit("setup incomplete: read the fix printed above, then Run all again.")"""
@@ -545,12 +562,14 @@ $\eta^*=10^{-6}$; their GFP reaches **$50.1\pm6.3$** (actor, 8 seeds).
 hyperparameters (`gfp_params.csv`), $10^6$ gradient steps, batch 256, 100
 evaluation episodes, final score = the last evaluation — **except $\eta(t)$**:
 
+Three functions of time, against the authors' constant:
+
 | run | $\eta(t)$ |
 |---|---|
 | baseline | $\eta^*$ — the authors' training, re-run here with the same seeds |
-| (a) | $5\,\eta^*\,e^{-t/\tau}\,\lvert\cos\omega t\rvert$ |
-| (b) | $5\,\eta^*\,e^{-t/\tau}$ |
-| (c) *extra* | $\eta^*\,(\eta_0/\eta^*)^{e^{-t/\tau_c}}$, $\eta_0=0.1$ — see below |
+| (a) | $5\,\eta^*\,e^{-t/\tau}\,\lvert\cos\omega t\rvert$ — decaying, oscillating |
+| (b) | $5\,\eta^*\,e^{-t/\tau}$ — decaying |
+| (c) | $\eta^*\,(\eta_0/\eta^*)^{e^{-t/\tau_c}}$, $\eta_0=0.1$ — decaying in log space, from soft to $\eta^*$ |
 
 **Reading $\eta$.** $g=\sigma(\lambda\Delta Q/\eta)$: a *small* $\eta$ is a *sharp*
 filter (strong guidance), a large $\eta$ gives $g\approx\frac12$ for every action
@@ -563,10 +582,11 @@ has period 1,000 steps, $\omega\tau\approx630\gg1$.
 **One caveat, visible in Sec. 2.** On pen-human $\eta^*=10^{-6}$ already lies in the
 paper's *binary-filter* regime ($\eta\le10^{-5}$, their Fig. 4), and (a), (b) stay
 below $5\cdot10^{-6}$: they mostly re-weight a filter that is already a hard
-mask. Run (c) is the same idea — weak guidance first, strong at the end —
-across the paper's whole range: soft ($\eta\ge10^{-2}$) for the first ~20k
-steps, moderate around 50k, binary from ~150k on. It answers the question if
-(a) and (b) turn out indistinguishable from the baseline.
+mask. (c) is the same idea — weak guidance first, strong at the end — across
+the paper's whole range: soft ($\eta\ge10^{-2}$) for the first ~20k steps,
+moderate around 50k, binary from ~150k on. It is the one of the three that
+actually changes the filter's regime, so it answers the question if (a) and
+(b) turn out indistinguishable from the baseline.
 
 **Cost.** A run is $10^6$ steps — a few hours on a Colab T4, whatever the
 dataset size. 4 runs × 3 seeds is several sessions: put `OUT_DIR` on Drive;
@@ -577,11 +597,10 @@ SCOPE = os.environ.get("GFP_SCOPE", "paper")   # "smoke" | "paper"
 # the paper uses 8; fewer than 3 cannot separate a few points from noise.
 # GFP_SEEDS="1" runs one seed: give each GPU of a pod its own seed.
 SEEDS = tuple(int(s) for s in os.environ.get("GFP_SEEDS", "0,1,2").split(","))
-RUNS = None             # None = all four; or a subset of the labels printed in Sec. 2
+RUNS = None             # None = baseline + (a) + (b) + (c); or a subset of the labels printed in Sec. 2
 TASK = "D4RL/pen/human-v2"
 TAU = 200_000.0         # (a), (b): exp(-t/tau)
 OMEGA = 2 * 3.141592653589793 / 2000.0   # (a): |cos(omega t)|, period 1000 steps
-INCLUDE_EXTRA = True    # run (c)
 TAG = "exp1"
 
 """ + OUTDIR + r"""
@@ -631,12 +650,12 @@ print(f"authors' setting for {TASK}: alpha={hp['alpha']:g}, eta*={ETA_STAR:g}, "
 for k, (m, s, n) in PUB.items():
     print(f"  published {k:20s} {m:5.1f} ± {s:.1f}  ({n} seeds)")"""))
 E1.append(md(r"""---
-## 2. The four temperature schedules
+## 2. The three temperature schedules, and the authors' constant
 
 Computed by the training code itself (`gfp_eta.eta.eta_for_step`). Left: the
 whole run, over the paper's three regimes (its Fig. 2); for (a) the shaded band
 is the range $|\cos|$ sweeps. Right: a zoom where the oscillation is visible."""))
-E1.append(code(r"""CFGS = X.schedule_configs(ETA_STAR, tau=TAU, omega=OMEGA, include_extra=INCLUDE_EXTRA)
+E1.append(code(r"""CFGS = X.schedule_configs(ETA_STAR, tau=TAU, omega=OMEGA)
 if RUNS is not None:
     CFGS = {k: v for k, v in CFGS.items() if k in RUNS}
 for k, v in CFGS.items():

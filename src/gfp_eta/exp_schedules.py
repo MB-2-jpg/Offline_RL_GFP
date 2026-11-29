@@ -3,7 +3,7 @@ r"""Experiment 1: decaying guidance temperatures against the authors' constant e
     baseline  eta(t) = eta*                                   (the authors)
     (a)       eta(t) = 5 eta* exp(-t/tau) |cos(omega t)|,  omega >> 1/tau
     (b)       eta(t) = 5 eta* exp(-t/tau)
-    (c)       eta(t) = eta* (eta0/eta*)^exp(-t/tau_c)         (extra, see below)
+    (c)       eta(t) = eta* (eta0/eta*)^exp(-t/tau_c)
 
 A *smaller* eta is a *sharper* filter (g = sigmoid(lam dQ / eta)), so (a) and
 (b) start slightly softer than the authors' eta* and end much sharper: little
@@ -29,8 +29,9 @@ REGIMES = ((1e-1, 1e2, "soft filtering"), (1e-5, 1e-1, "moderate"),
 
 
 def schedule_configs(eta_star, tau=200_000.0, omega=2 * math.pi / 2000.0,
-                     tau_c=100_000.0, eta0_c=1e-1, include_extra=True):
-    """The runs of experiment 1, by label (the order of the figures)."""
+                     tau_c=100_000.0, eta0_c=1e-1):
+    """The runs of experiment 1 -- the authors' constant eta* and three functions
+    of time -- by label (the order of the figures)."""
     cfgs = {
         "baseline: constant eta* (authors)": EtaConfig(mode="constant", eta=eta_star),
         "(a) 5 eta* exp(-t/tau) |cos wt|": EtaConfig(
@@ -39,9 +40,8 @@ def schedule_configs(eta_star, tau=200_000.0, omega=2 * math.pi / 2000.0,
         "(b) 5 eta* exp(-t/tau)": EtaConfig(
             mode="ramp", eta=eta_star, ramp_kind="decay", ramp_scale=5.0, ramp_tau=tau),
     }
-    if include_extra:
-        cfgs["(c) log-decay 0.1 -> eta* (extra)"] = EtaConfig(
-            mode="ramp", eta=eta_star, ramp_kind="logdecay", ramp_start=eta0_c, ramp_tau=tau_c)
+    cfgs["(c) log-decay 0.1 -> eta*"] = EtaConfig(
+        mode="ramp", eta=eta_star, ramp_kind="logdecay", ramp_start=eta0_c, ramp_tau=tau_c)
     return cfgs
 
 

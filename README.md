@@ -103,7 +103,7 @@ evaluation) except for η(t):
 | baseline | η\*, the authors' training re-run with the same seeds |
 | (a) | 5 η\* e^{−t/τ} \|cos ωt\|, with τ = 2·10⁵ and ω = 2π/2000 (ωτ ≈ 630) |
 | (b) | 5 η\* e^{−t/τ} |
-| (c) extra | η\* (0.1/η\*)^{e^{−t/τ_c}}: log-space decay from soft to η\* |
+| (c) | η\* (0.1/η\*)^{e^{−t/τ_c}}: log-space decay from soft to η\* |
 
 A small η is a sharp filter, so these schedules give little guidance while Q
 is still unreliable and strong guidance at the end. Caveat: η\* = 10⁻⁶ already
@@ -187,6 +187,14 @@ re-tuned for the latent space.
 `SCHEDULES` restricts a session to some of the six schedules. Finished runs are
 skipped, and unfinished ones resume from their last checkpoint. Set `OUT_DIR` to
 a Drive folder so both survive a disconnect.
+
+**With a zip, no GitHub access needed:** `bash src/scripts/make_zip.sh` builds
+`Offline_RL_GFP.zip` (about 0.5 MB). Upload it next to a notebook, then *Run all*:
+- **Colab:** upload to the Files panel, i.e. `/content`.
+- **A pod:** the notebook's folder or `/workspace`.
+
+The first cell finds the zip, extracts it, and installs whatever packages are
+missing. It falls back to cloning from GitHub only if there is no zip.
 
 **On a GPU pod (RunPod, a cluster node, any Linux machine with an NVIDIA GPU):**
 
