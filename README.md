@@ -188,6 +188,25 @@ re-tuned for the latent space.
 skipped, and unfinished ones resume from their last checkpoint. Set `OUT_DIR` to
 a Drive folder so both survive a disconnect.
 
+**On a GPU pod (RunPod, a cluster node, any Linux machine with an NVIDIA GPU):**
+
+```bash
+git clone https://github.com/MB-2-jpg/Offline_RL_GFP.git && cd Offline_RL_GFP
+bash src/scripts/setup_colab.sh          # works on any Linux; installs jax[cuda12] if needed
+pip install papermill
+mkdir -p /workspace/gfp_out              # a persistent volume
+tmux new -s exp                          # survives a disconnected SSH session
+GFP_OUT_DIR=/workspace/gfp_out papermill notebooks/04_exp1_decaying_eta_pen_human.ipynb \
+    /workspace/gfp_out/04_executed.ipynb --log-output
+```
+
+Environment variables: `GFP_OUT_DIR` (outputs and checkpoints), `GFP_SCOPE`
+(`smoke` for a quick check), `GFP_SEEDS` (notebook 04, e.g. `1`) and `GFP_SEED`
+(notebook 05). With several GPUs, give each its own seed:
+`CUDA_VISIBLE_DEVICES=1 GFP_SEEDS=1 papermill ...`. To share one GPU between
+two notebooks, add `XLA_PYTHON_CLIENT_MEM_FRACTION=0.45` to each, because JAX
+otherwise reserves 75 % of the GPU's memory per process.
+
 **Locally / on a GPU server:**
 
 ```bash

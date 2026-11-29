@@ -574,7 +574,9 @@ finished runs are skipped, interrupted ones resume from their last checkpoint.""
 E1.append(code(BOOTSTRAP))
 E1.append(code(r"""# --- the dial ----------------------------------------------------------------
 SCOPE = os.environ.get("GFP_SCOPE", "paper")   # "smoke" | "paper"
-SEEDS = (0, 1, 2)       # the paper uses 8; fewer than 3 cannot separate a few points from noise
+# the paper uses 8; fewer than 3 cannot separate a few points from noise.
+# GFP_SEEDS="1" runs one seed: give each GPU of a pod its own seed.
+SEEDS = tuple(int(s) for s in os.environ.get("GFP_SEEDS", "0,1,2").split(","))
 RUNS = None             # None = all four; or a subset of the labels printed in Sec. 2
 TASK = "D4RL/pen/human-v2"
 TAU = 200_000.0         # (a), (b): exp(-t/tau)
@@ -747,7 +749,7 @@ E2.append(code(BOOTSTRAP))
 E2.append(code(r"""# --- the dial ----------------------------------------------------------------
 SCOPE = os.environ.get("GFP_SCOPE", "paper")   # "smoke" | "paper"
 TASK = "cube-double-play-singletask-task2-v0"
-SEED = 0
+SEED = int(os.environ.get("GFP_SEED", "0"))
 TAG = "exp2"
 
 """ + OUTDIR + r"""
