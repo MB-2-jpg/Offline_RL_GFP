@@ -272,8 +272,17 @@ PLANS = {
     "standard": dict(preset="fig4_2e5", seeds=(0, 1, 2), checkpoint=25_000, overrides={}),
 }
 if not HAS_GPU and SCOPE != "smoke":
-    print("!! no GPU: dropping to SCOPE='smoke'. Runtime -> Change runtime type -> GPU.")
-    SCOPE = "smoke"
+    # stop rather than quietly run a toy-sized "experiment": say which case it is
+    import shutil as _sh
+    has_nvidia = _sh.which("nvidia-smi") is not None
+    raise SystemExit(
+        f"!! no GPU visible to JAX (jax {jax.__version__}, devices {jax.devices()}).\n"
+        + ("   A GPU is attached but JAX cannot use it (its CUDA build was replaced during the install).\n"
+           "   Fix: Runtime -> Restart session, then Run all (the install is skipped the second time)."
+           if has_nvidia else
+           "   This runtime has no GPU. Fix: Runtime -> Change runtime type -> T4 GPU, then Run all.\n"
+           "   (If Colab offers no GPU, the free quota is used up for now.)")
+        + "\n   To check the pipeline on a CPU on purpose, set SCOPE = 'smoke' above.")
 PLAN = PLANS[SCOPE]
 RUNS_DIR, FIG_DIR, TAB_DIR = (os.path.join(OUT_DIR, d) for d in ("runs", "figures", "tables"))
 print(f"SCOPE={SCOPE}: {PRESETS[PLAN['preset']].deviations}")
@@ -351,8 +360,17 @@ PLANS = {
     "paper": dict(preset="minari_paper", seeds=SEEDS, checkpoint=50_000, overrides={}),
 }
 if not HAS_GPU and SCOPE != "smoke":
-    print("!! no GPU: dropping to SCOPE='smoke'. Runtime -> Change runtime type -> GPU.")
-    SCOPE = "smoke"
+    # stop rather than quietly run a toy-sized "experiment": say which case it is
+    import shutil as _sh
+    has_nvidia = _sh.which("nvidia-smi") is not None
+    raise SystemExit(
+        f"!! no GPU visible to JAX (jax {jax.__version__}, devices {jax.devices()}).\n"
+        + ("   A GPU is attached but JAX cannot use it (its CUDA build was replaced during the install).\n"
+           "   Fix: Runtime -> Restart session, then Run all (the install is skipped the second time)."
+           if has_nvidia else
+           "   This runtime has no GPU. Fix: Runtime -> Change runtime type -> T4 GPU, then Run all.\n"
+           "   (If Colab offers no GPU, the free quota is used up for now.)")
+        + "\n   To check the pipeline on a CPU on purpose, set SCOPE = 'smoke' above.")
 PLAN = PLANS[SCOPE]
 RUNS_DIR, FIG_DIR, TAB_DIR = (os.path.join(OUT_DIR, d) for d in ("runs", "figures", "tables"))
 print(f"SCOPE={SCOPE}: {PRESETS[PLAN['preset']].deviations}")
@@ -444,8 +462,17 @@ PLANS = {
     "standard": dict(preset="fig4_2e5", seeds=(0, 1, 2), checkpoint=25_000, overrides={}),
 }
 if not HAS_GPU and SCOPE != "smoke":
-    print("!! no GPU: dropping to SCOPE='smoke'. Runtime -> Change runtime type -> GPU.")
-    SCOPE = "smoke"
+    # stop rather than quietly run a toy-sized "experiment": say which case it is
+    import shutil as _sh
+    has_nvidia = _sh.which("nvidia-smi") is not None
+    raise SystemExit(
+        f"!! no GPU visible to JAX (jax {jax.__version__}, devices {jax.devices()}).\n"
+        + ("   A GPU is attached but JAX cannot use it (its CUDA build was replaced during the install).\n"
+           "   Fix: Runtime -> Restart session, then Run all (the install is skipped the second time)."
+           if has_nvidia else
+           "   This runtime has no GPU. Fix: Runtime -> Change runtime type -> T4 GPU, then Run all.\n"
+           "   (If Colab offers no GPU, the free quota is used up for now.)")
+        + "\n   To check the pipeline on a CPU on purpose, set SCOPE = 'smoke' above.")
 PLAN = PLANS[SCOPE]
 RUNS_DIR, FIG_DIR, TAB_DIR = (os.path.join(OUT_DIR, d) for d in ("runs", "figures", "tables"))
 print(f"SCOPE={SCOPE}: {PRESETS[PLAN['preset']].deviations}")
@@ -641,8 +668,17 @@ PLANS = {
                   overrides=dict(log_interval=4_996)),
 }
 if not HAS_GPU and SCOPE != "smoke":
-    print("!! no GPU: dropping to SCOPE='smoke'. Runtime -> Change runtime type -> GPU.")
-    SCOPE = "smoke"
+    # stop rather than quietly run a toy-sized "experiment": say which case it is
+    import shutil as _sh
+    has_nvidia = _sh.which("nvidia-smi") is not None
+    raise SystemExit(
+        f"!! no GPU visible to JAX (jax {jax.__version__}, devices {jax.devices()}).\n"
+        + ("   A GPU is attached but JAX cannot use it (its CUDA build was replaced during the install).\n"
+           "   Fix: Runtime -> Restart session, then Run all (the install is skipped the second time)."
+           if has_nvidia else
+           "   This runtime has no GPU. Fix: Runtime -> Change runtime type -> T4 GPU, then Run all.\n"
+           "   (If Colab offers no GPU, the free quota is used up for now.)")
+        + "\n   To check the pipeline on a CPU on purpose, set SCOPE = 'smoke' above.")
 PLAN = PLANS[SCOPE]
 RUNS_DIR, FIG_DIR, TAB_DIR = (os.path.join(OUT_DIR, d) for d in ("runs", "figures", "tables"))
 print(f"SCOPE={SCOPE}: {PRESETS[PLAN['preset']].deviations}")
@@ -811,8 +847,17 @@ PLANS = {
                   vae=dict(steps=100_000), flow=dict(steps=1_000_000)),
 }
 if not HAS_GPU and SCOPE != "smoke":
-    print("!! no GPU: dropping to SCOPE='smoke'. Runtime -> Change runtime type -> GPU.")
-    SCOPE = "smoke"
+    # stop rather than quietly run a toy-sized "experiment": say which case it is
+    import shutil as _sh
+    has_nvidia = _sh.which("nvidia-smi") is not None
+    raise SystemExit(
+        f"!! no GPU visible to JAX (jax {jax.__version__}, devices {jax.devices()}).\n"
+        + ("   A GPU is attached but JAX cannot use it (its CUDA build was replaced during the install).\n"
+           "   Fix: Runtime -> Restart session, then Run all (the install is skipped the second time)."
+           if has_nvidia else
+           "   This runtime has no GPU. Fix: Runtime -> Change runtime type -> T4 GPU, then Run all.\n"
+           "   (If Colab offers no GPU, the free quota is used up for now.)")
+        + "\n   To check the pipeline on a CPU on purpose, set SCOPE = 'smoke' above.")
 PLAN = PLANS[SCOPE]
 RUNS_DIR, FIG_DIR, TAB_DIR = (os.path.join(OUT_DIR, d) for d in ("runs", "figures", "tables"))
 print(f"SCOPE={SCOPE}: pretraining {PRESETS[PLAN['preset']].deviations}")
@@ -1052,8 +1097,17 @@ PLANS = {
                   vae=dict(steps=100_000), flow=dict(steps=1_000_000), seeds=SEEDS),
 }
 if not HAS_GPU and SCOPE != "smoke":
-    print("!! no GPU: dropping to SCOPE='smoke'. Runtime -> Change runtime type -> GPU.")
-    SCOPE = "smoke"
+    # stop rather than quietly run a toy-sized "experiment": say which case it is
+    import shutil as _sh
+    has_nvidia = _sh.which("nvidia-smi") is not None
+    raise SystemExit(
+        f"!! no GPU visible to JAX (jax {jax.__version__}, devices {jax.devices()}).\n"
+        + ("   A GPU is attached but JAX cannot use it (its CUDA build was replaced during the install).\n"
+           "   Fix: Runtime -> Restart session, then Run all (the install is skipped the second time)."
+           if has_nvidia else
+           "   This runtime has no GPU. Fix: Runtime -> Change runtime type -> T4 GPU, then Run all.\n"
+           "   (If Colab offers no GPU, the free quota is used up for now.)")
+        + "\n   To check the pipeline on a CPU on purpose, set SCOPE = 'smoke' above.")
 PLAN = PLANS[SCOPE]
 RUNS_DIR, FIG_DIR, TAB_DIR = (os.path.join(OUT_DIR, d) for d in ("runs", "figures", "tables"))
 FAIR_DIR = os.path.join(OUT_DIR, "fair")
