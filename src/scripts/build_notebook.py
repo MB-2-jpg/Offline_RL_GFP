@@ -773,7 +773,7 @@ E1.append(md(r"""## Reading it
   paper's 50.1. If it does not, every comparison is against this run, not the
   paper's number — same seeds, same hardware, same code."""))
 E1.append(code(ZIP))
-write(E1, NB / "04_exp1_decaying_eta_pen_human.ipynb")
+write(E1, REPO / "temperature_analysis" / "code" / "temperature_experiment.ipynb")
 
 # ---------------------------------------------------------------------------
 # 05: experiment 2 -- latent GFP with a two-mode prior, on cube-double-play
@@ -1029,7 +1029,7 @@ E2.append(md(r"""## Reading it
   the critic than decoded $-x_1$ samples. If the last fails, the two halves of
   the latent space do not mean "good" and "bad", and Sec. 3 inherits that."""))
 E2.append(code(ZIP))
-write(E2, NB / "05_exp2_latent_bimodal_prior_cube_double_play.ipynb")
+write(E2, REPO / "latent_flow_matching" / "code" / "exp2_latent_bimodal_prior.ipynb")
 
 # ---------------------------------------------------------------------------
 # 06: the fair test -- does a latent pi_omega give GFP a better actor?
@@ -1307,4 +1307,4 @@ F.append(md(r"""## Reading it
   experiment 2: Q differences of ~1 in 150), and the latent space cannot be
   organised by them — a result about the labels, not the method."""))
 F.append(code(ZIP.replace('f"gfp_{TAG}_output"', 'f"gfp_{TAG}_output"')))
-write(F, NB / "06_fair_test_latent_guided_actor.ipynb")
+write(F, REPO / "latent_flow_matching" / "code" / "fair_test_latent_guided_actor.ipynb")

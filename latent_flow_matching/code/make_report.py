@@ -1,17 +1,23 @@
 #!/usr/bin/env python3
-"""Plots-first PDF report of experiment 2 from its unzipped output folder.
+"""Plots-first PDF report of the latent flow matching experiment, from its results.
 
-    python src/scripts/report_exp2.py src <output_dir> <report.pdf>
+    python latent_flow_matching/code/make_report.py [data_dir] [report.pdf]
+
+Defaults: latent_flow_matching/results/data -> latent_flow_matching/results/latent_report.pdf.
+Needs no GPU.
 """
+import pathlib
 import sys, json, ast, numpy as np, pandas as pd, matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import matplotlib.image as mpimg
 from matplotlib.backends.backend_pdf import PdfPages
-sys.path.insert(0, sys.argv[1])
+HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parents[1] / "src"))
 from gfp_eta import plotting as P
 P.style()
-D, OUT = sys.argv[2], sys.argv[3]
+D = sys.argv[1] if len(sys.argv) > 1 else str(HERE.parent / "results" / "data")
+OUT = sys.argv[2] if len(sys.argv) > 2 else str(HERE.parent / "results" / "latent_report.pdf")
 log = json.load(open(f"{D}/runs/cube-double-play-singletask-task2-v0__fig4_paper__const_eta0.01__seed0/log.json"))
 scores = pd.read_csv(f"{D}/tables/exp2_scores.csv"); off = pd.read_csv(f"{D}/tables/exp2_off_support.csv")
 PUB = {"actor": (53.3, 8.9), "vabc": (1.8, 1.0), "rebrac": (16.2, 5.0)}

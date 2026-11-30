@@ -1,17 +1,22 @@
 #!/usr/bin/env python3
-"""Plots-first PDF report of experiment 1 from a runs directory.
+"""Plots-first PDF report of the temperature experiment, from its run logs.
 
-    python src/scripts/report_exp1.py src <output/runs> <report.pdf>
+    python temperature_analysis/code/make_report.py [runs_dir] [report.pdf]
+
+Defaults: the 8 runs in temperature_analysis/report/data/runs, written to
+temperature_analysis/report/temperature_report.pdf. Needs no GPU.
 """
-import sys, numpy as np, pandas as pd, matplotlib
+import pathlib, sys, numpy as np, pandas as pd, matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.backends.backend_pdf import PdfPages
-sys.path.insert(0, sys.argv[1])
+HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parents[1] / "src"))
 from gfp_eta import analysis, plotting as P, variable_viz as V, exp_schedules as X
 from gfp_eta.config import published_scores
 P.style()
-RUNS, OUT = sys.argv[2], sys.argv[3]
+RUNS = sys.argv[1] if len(sys.argv) > 1 else str(HERE.parent / "report" / "data" / "runs")
+OUT = sys.argv[2] if len(sys.argv) > 2 else str(HERE.parent / "report" / "temperature_report.pdf")
 TASK = "D4RL/pen/human-v2"
 logs = analysis.load_logs(RUNS)
 runs, evals, metrics = analysis.runs_frame(logs), analysis.evals_frame(logs), analysis.metrics_frame(logs)

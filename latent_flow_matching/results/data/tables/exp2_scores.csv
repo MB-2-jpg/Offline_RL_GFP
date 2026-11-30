@@ -1,0 +1,8 @@
+policy,score,evals
+"GFP actor, pretrained here (authors' training)",43.663723877627625,"[48.760330578512395, 42.73504273504273, 39.49579831932773]"
+"GFP VaBC, pretrained here (raw-action flow)",1.0,"[2.0, 1.0, 0.0]"
+latent flow policy (post-trained),2.6666666666666665,"[1.0, 4.0, 3.0]"
+"prior mode N(+x1, I), decoded",0.0,"[0.0, 0.0, 0.0]"
+GFP actor (paper),53.291666666666664,"± 8.9, 8 seeds"
+GFP VaBC (paper),1.75,"± 1.0, 8 seeds"
+ReBRAC (paper),16.25,"± 5.0, 8 seeds"

@@ -1,0 +1,15 @@
+{
+  "_source": "transcribed from the Colab output of fair_test_latent_guided_actor.ipynb, version 1 (2026-11-29); the run's output folder was not saved",
+  "task": "cube-double-play-singletask-task2-v0",
+  "seed": 0,
+  "K_continuation_steps": 200000,
+  "vae": {"beta_mean=1.0": {"label_accuracy": 0.691, "chance": 0.652, "recon_r2": 0.762},
+          "beta_mean=3.0": {"label_accuracy": 0.689, "chance": 0.652, "recon_r2": 0.763}},
+  "arm_A_authors": {"evals": [{"step": 160000, "actor": 46.2, "pi_omega": 0.0},
+                               {"step": 180000, "actor": 44.1, "pi_omega": 1.0},
+                               {"step": 200000, "actor": 52.5, "pi_omega": 1.0}],
+                     "actor_final": 47.6},
+  "arm_B_latent_v1": {"diverged": "distill loss and critic Q were NaN at the first log (step 20000); actor sent NaN controls to MuJoCo; evals 0.0 / 0.0 / 0.0 are a crash, not a score",
+                       "cause": "v1 also fed the frozen latent policy's actions into the critic's Bellman target (target_agg = mean): extrapolation error on actions absent from the data",
+                       "fixed_in": "v2: the latent policy guides the actor's distillation only"}
+}

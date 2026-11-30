@@ -1,0 +1,8 @@
+dataset,tight_anchors,frac_balanced_bimodal,same_for_matched_gaussian,median_separation
+cube-double-play-v0,876,0.0525,0.01,1.8491666316986084
+scene-play-v0,1823,0.0275,0.00875,1.772107720375061
+puzzle-3x3-play-v0,1485,0.01,0.00875,1.8205339908599854
+antmaze-large-navigate-v0,2134,0.0075,0.0,1.4966003894805908
+D4RL/pen/human-v2,10,,,
+puzzle-4x4-noisy-v0,0,,,
+cube-double-noisy-v0,23,,,

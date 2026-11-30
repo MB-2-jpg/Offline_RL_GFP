@@ -11,7 +11,7 @@ OUT="$(cd "$(dirname "$OUT")" && pwd)/$(basename "$OUT")"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/Offline_RL_GFP"
 cd "$REPO"
-cp -r README.md requirements.txt src notebooks "$TMP/Offline_RL_GFP/"
+cp -r README.md requirements.txt src notebooks temperature_analysis latent_flow_matching "$TMP/Offline_RL_GFP/"
 mkdir -p "$TMP/Offline_RL_GFP/output/latent"
 cp output/latent/*.csv "$TMP/Offline_RL_GFP/output/latent/" 2>/dev/null || true
 cp output/README.md "$TMP/Offline_RL_GFP/output/"

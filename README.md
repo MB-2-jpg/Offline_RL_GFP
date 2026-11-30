@@ -12,6 +12,13 @@ their code, hyperparameters and evaluation protocol. The authors fix the
 guidance temperature η for a whole run and tune it per task; here η changes
 during training.
 
+**The two studies, each self-contained (code, results, report):**
+
+| folder | question | outcome |
+|---|---|---|
+| [`temperature_analysis/`](temperature_analysis/) | can η(t) that decays during training beat the authors' tuned constant η\* on pen-human? | baseline reproduces the paper; 5η\*·e^{−t/τ}·\|cos ωt\| is ahead on both seeds (+3 actor, +4 VaBC) but within seed noise — [report](temperature_analysis/report/temperature_report.pdf) |
+| [`latent_flow_matching/`](latent_flow_matching/) | does flow matching in a latent space with a good/bad two-Gaussian prior fix VaBC's averaging of two good actions? | no — and [why it failed](latent_flow_matching/WHY_IT_FAILED.md): the bottleneck was not averaging, and the critic's labels carry ~no signal — [report](latent_flow_matching/results/latent_report.pdf) |
+
 ```
 src/
   upstream/    the authors' repository, verbatim @ 1abbd5f (nothing edited)
@@ -28,9 +35,9 @@ notebooks/
                                       smallest dataset), full 1e6-step budget
   03_latent_convex_support_gfp.ipynb  variable eta in a latent action space,
                                       raw vs latent, the Fig. 4 tasks
-  04_exp1_decaying_eta_pen_human.ipynb            experiment 1 (below)
-  05_exp2_latent_bimodal_prior_cube_double_play   experiment 2 (below)
   00_minari_pilot_eta_analysis.ipynb  an earlier pilot, kept with its outputs
+temperature_analysis/                 study 1: code/ (notebook + report script), report/
+latent_flow_matching/                 study 2: code/, results/, WHY_IT_FAILED.md
 output/
   runs/ figures/ tables/ vae/         written by the notebooks
   latent/                                  the 2-D convex-hull check (CPU)
@@ -92,7 +99,7 @@ Every family available in `gfp_eta.eta.EtaConfig` (including `policy_gap`,
 `policy_dispersion`, `target_sharpness` and oscillation on top of any
 controller) can be added to a sweep in `src/gfp_eta/experiments.py`.
 
-## Experiment 1: a decaying temperature on pen-human (notebook 04)
+## Experiment 1: a decaying temperature on pen-human (`temperature_analysis/`)
 
 On `D4RL/pen/human-v2`, the paper's smallest dataset, this is the authors'
 training exactly (10⁶ steps, their α = 3, η\* = 10⁻⁶, 100 episodes, last
@@ -112,7 +119,7 @@ is the same idea across the paper's whole range of regimes. The notebook
 reports each schedule against the baseline (same seeds, per-seed differences,
 Welch's t-test) and against the paper's 50.1 ± 6.3.
 
-## Experiment 2: latent GFP with a two-mode prior (notebook 05)
+## Experiment 2: latent GFP with a two-mode prior (`latent_flow_matching/`)
 
 1. Pretrain GFP exactly as the authors do.
 2. Label each dataset action with the frozen critic: good if g > ½.
@@ -132,7 +139,7 @@ the same shape. On this task the authors' own flow-matching VaBC scores 1.8 %,
 against 53.3 % for their actor. The notebook measures how often each policy's
 actions land between the two groups at those states.
 
-## The fair test (notebook 06)
+## The fair test (`latent_flow_matching/code/fair_test_latent_guided_actor.ipynb`)
 
 In GFP, VaBC (π_ω) is not the deployed policy. It guides the actor through
 distillation and, on cube-double-play, it also enters the critic's Bellman
@@ -224,13 +231,13 @@ bash src/scripts/setup_colab.sh          # works on any Linux; installs jax[cuda
 pip install papermill
 mkdir -p /workspace/gfp_out              # a persistent volume
 tmux new -s exp                          # survives a disconnected SSH session
-GFP_OUT_DIR=/workspace/gfp_out papermill notebooks/04_exp1_decaying_eta_pen_human.ipynb \
+GFP_OUT_DIR=/workspace/gfp_out papermill temperature_analysis/code/temperature_experiment.ipynb \
     /workspace/gfp_out/04_executed.ipynb --log-output
 ```
 
 Environment variables: `GFP_OUT_DIR` (outputs and checkpoints), `GFP_SCOPE`
-(`smoke` for a quick check), `GFP_SEEDS` (notebook 04, e.g. `1`) and `GFP_SEED`
-(notebook 05). With several GPUs, give each its own seed:
+(`smoke` for a quick check), `GFP_SEEDS` (temperature experiment and fair test, e.g. `1`) and `GFP_SEED`
+(latent experiment 2). With several GPUs, give each its own seed:
 `CUDA_VISIBLE_DEVICES=1 GFP_SEEDS=1 papermill ...`. To share one GPU between
 two notebooks, add `XLA_PYTHON_CLIENT_MEM_FRACTION=0.45` to each, because JAX
 otherwise reserves 75 % of the GPU's memory per process.
