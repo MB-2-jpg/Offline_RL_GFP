@@ -17,7 +17,7 @@ from gfp_eta.data import load_dataset, make_device_dataset
 from gfp_eta.evaluation import OGBenchEvaluator
 from kalman_gfp.agent import KalmanGFPAgent
 
-VARIANT_METRIC = dict(V0="iso", V1="ens", V1d="ens_diag", V2="affine")
+VARIANT_METRIC = dict(V0="iso", V1="ens", V1d="ens_diag", Vloc="ens_local", Vker="ens_kernel")
 
 
 def run_name(task, variant, alpha_mult, seed, steps):
@@ -31,10 +31,11 @@ def _f(x):
         return None
 
 
-def train(task, variant, seed=0, alpha_mult=1.0, steps=300_000, eval_interval=50_000,
+def train(task, variant, seed=0, alpha_mult=1.0, metric_r=0.25, steps=300_000, eval_interval=50_000,
           eval_episodes=50, probe_interval=10_000, n_fused=10, save_dir="kalman_metric/results/runs",
           cache_dir="output/cache", force=False, n_eval_envs=10):
-    name = run_name(task, variant, alpha_mult, seed, steps)
+    tag = f"{variant}{metric_r:g}" if variant == "Vloc" else variant
+    name = run_name(task, tag, alpha_mult, seed, steps)
     out = pathlib.Path(save_dir) / name
     log_path = out / "log.json"
     if log_path.exists() and not force:
@@ -46,6 +47,7 @@ def train(task, variant, seed=0, alpha_mult=1.0, steps=300_000, eval_interval=50
     paper_alpha = float(agent_cfg["alpha"])
     agent_cfg["alpha"] = paper_alpha * alpha_mult
     agent_cfg["metric"] = VARIANT_METRIC[variant]
+    agent_cfg["metric_r"] = metric_r
     batch_size = agent_cfg["batch_size"]
 
     transitions, make_eval_env, ds_info = load_dataset(task, cache_dir=cache_dir)
@@ -93,7 +95,7 @@ def train(task, variant, seed=0, alpha_mult=1.0, steps=300_000, eval_interval=50
             prow = dict(step=step, **{k: _f(v) for k, v in pr.items()})
             log["probes"].append(prow)
             print(f"    @{step:>7d} {row['s_per_step'] * 1e3:6.2f} ms/step  q_act {prow['q_actor']:8.2f} "
-                  f"q_data {prow['q_data']:8.2f} dist {prow['dist']:.3f} cond {prow['ens_cond_median']:.1f}", flush=True)
+                  f"q_data {prow['q_data']:8.2f} dist {prow['dist']:.3f} cond {prow.get('sig_cond_median', float('nan')):.1f}", flush=True)
             if not np.isfinite(prow["q_actor"]) or abs(prow["q_actor"]) > 1e5:
                 log["diverged_at"] = step
                 print("    !! diverged", flush=True)
@@ -124,7 +126,7 @@ def train(task, variant, seed=0, alpha_mult=1.0, steps=300_000, eval_interval=50
 
 def parse(argv):
     kw = dict(a.split("=", 1) for a in argv)
-    casts = dict(seed=int, alpha_mult=float, steps=int, eval_interval=int, eval_episodes=int,
+    casts = dict(seed=int, alpha_mult=float, metric_r=float, steps=int, eval_interval=int, eval_episodes=int,
                  probe_interval=int, n_fused=int, force=lambda s: s.lower() in ("1", "true", "yes"),
                  n_eval_envs=int)
     return {k: casts.get(k, str)(v) for k, v in kw.items()}

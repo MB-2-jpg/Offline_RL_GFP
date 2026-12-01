@@ -10,9 +10,13 @@ def empirical_cov(x):
     return jnp.einsum("...ki,...kj->...ij", xc, xc) / k, xc
 
 
-def ledoit_wolf(x):
+def ledoit_wolf(x, assume_centered=False):
     k, d = x.shape[-2], x.shape[-1]
-    s, xc = empirical_cov(x)
+    if assume_centered:
+        xc = x
+        s = jnp.einsum("...ki,...kj->...ij", xc, xc) / k
+    else:
+        s, xc = empirical_cov(x)
     var = jnp.einsum("...ii->...i", s)
     mu = var.sum(-1) / d
     x2 = xc ** 2
@@ -26,6 +30,30 @@ def ledoit_wolf(x):
     eye = jnp.eye(d, dtype=x.dtype)
     out = (1.0 - shrink)[..., None, None] * s + (shrink * mu)[..., None, None] * eye
     return out, shrink
+
+
+def median_pairwise_distance(x):
+    k = x.shape[-2]
+    diff = x[..., :, None, :] - x[..., None, :, :]
+    dist = jnp.sqrt((diff ** 2).sum(-1) + 1e-12)
+    iu = jnp.triu_indices(k, 1)
+    return jnp.median(dist[..., iu[0], iu[1]], axis=-1)
+
+
+def kernel_cov(x, center, shrink=True):
+    k = x.shape[-2]
+    h = median_pairwise_distance(x)
+    dev = x - center[..., None, :]
+    logw = -(dev ** 2).sum(-1) / (h[..., None] ** 2 + 1e-12)
+    w = jax.nn.softmax(logw, axis=-1)
+    xw = jnp.sqrt(k * w)[..., None] * dev
+    if shrink:
+        cov, s = ledoit_wolf(xw, assume_centered=True)
+    else:
+        cov = jnp.einsum("...ki,...kj->...ij", xw, xw) / k
+        s = jnp.zeros(cov.shape[:-2])
+    ess = 1.0 / (w ** 2).sum(-1)
+    return cov, s, ess
 
 
 def diagonal(cov):

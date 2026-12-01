@@ -1,57 +1,24 @@
 from __future__ import annotations
 
-from typing import Sequence
-
-import flax
-import flax.linen as nn
 import jax
 import jax.numpy as jnp
-import numpy as np
 
 from gfp_eta.upstream import GFPAgent, ensure_distrax, ensure_on_path
 
 ensure_on_path()
 ensure_distrax()
 
-from utils.flax_utils import ModuleDict, TrainState
-from utils.networks import MLP, SinusoidalPosEmb
-
 from . import covariance as C
 
-METRICS = ("iso", "ens", "ens_diag", "affine")
+METRICS = ("iso", "ens", "ens_diag", "ens_local", "ens_kernel")
 
 DEFAULTS = dict(
     metric="iso",
     metric_k=16,
     metric_eps=1e-3,
     metric_shrink=True,
-    affine_hidden_dims=(256, 256),
-    affine_moments="discrete",
+    metric_r=0.25,
 )
-
-
-class AffineVelocity(nn.Module):
-    hidden_dims: Sequence[int]
-    action_dim: int
-    encode_time_dim: int = 64
-
-    @nn.compact
-    def __call__(self, observations, times):
-        d = self.action_dim
-        te = SinusoidalPosEmb(dim=self.encode_time_dim)(times)
-        h = MLP(tuple(self.hidden_dims), activate_final=True)(
-            jnp.concatenate([observations, te], axis=-1)
-        )
-        a = nn.Dense(d * d, kernel_init=nn.initializers.normal(1e-3),
-                     bias_init=nn.initializers.zeros)(h)
-        b = nn.Dense(d, kernel_init=nn.initializers.normal(1e-3),
-                     bias_init=nn.initializers.zeros)(h)
-        a = a.reshape((*a.shape[:-1], d, d))
-        return a, b
-
-    def velocity(self, observations, x, times):
-        a, b = self(observations, times)
-        return jnp.einsum("...ij,...j->...i", a, x) + b
 
 
 def with_defaults(config):
@@ -72,62 +39,36 @@ class KalmanGFPAgent(GFPAgent):
             actions = actions + vels / steps
         return actions
 
-    def ensemble_cov(self, observations, rng):
-        k = self.config["metric_k"]
-        b = observations.shape[0]
-        d = self.config["action_dim"]
-        noises = jax.random.normal(rng, (b, k, d))
+    def _samples(self, observations, noises_k):
+        b, k = noises_k.shape[:2]
         obs_rep = jnp.broadcast_to(observations[:, None, :], (b, k, observations.shape[-1]))
-        acts = self.flow_actions_unclipped(obs_rep, noises)
+        return self.flow_actions_unclipped(obs_rep, noises_k)
+
+    def _shrunk(self, acts):
         if self.config["metric_shrink"]:
-            cov, shrink = C.ledoit_wolf(acts)
-        else:
-            cov, _ = C.empirical_cov(acts)
-            shrink = jnp.zeros(cov.shape[:-2])
-        return cov, shrink
+            return C.ledoit_wolf(acts)
+        cov, _ = C.empirical_cov(acts)
+        return cov, jnp.zeros(cov.shape[:-2])
 
-    def affine_seq(self, observations, params=None):
-        steps = self.config["flow_steps"]
-        b = observations.shape[0]
-        ts = jnp.arange(steps, dtype=observations.dtype) / steps
-        obs_rep = jnp.broadcast_to(observations[:, None, :], (b, steps, observations.shape[-1]))
-        t_rep = jnp.broadcast_to(ts[None, :, None], (b, steps, 1))
-        return self.network.select("affine")(obs_rep, t_rep, params=params)
-
-    def affine_cov(self, observations):
-        a_seq, b_seq = self.affine_seq(observations)
-        if self.config["affine_moments"] == "ode":
-            _, cov = C.affine_moments_ode(a_seq, b_seq)
-        else:
-            _, cov = C.affine_moments(a_seq, b_seq)
-        return cov
-
-    def metric_cov(self, observations, rng):
+    def metric_cov(self, observations, noises, rng):
         metric = self.config["metric"]
-        shrink = jnp.zeros((observations.shape[0],))
-        if metric in ("ens", "ens_diag"):
-            cov, shrink = self.ensemble_cov(observations, rng)
+        k = self.config["metric_k"]
+        b, d = noises.shape
+        eps_k = jax.random.normal(rng, (b, k, d))
+        if metric == "ens_local":
+            acts = self._samples(observations, noises[:, None, :] + self.config["metric_r"] * eps_k)
+            cov, shrink = self._shrunk(acts)
+        elif metric == "ens_kernel":
+            acts = self._samples(observations, eps_k)
+            center = self.flow_actions_unclipped(observations, noises)
+            cov, shrink, _ = C.kernel_cov(acts, center, shrink=self.config["metric_shrink"])
+        else:
+            acts = self._samples(observations, eps_k)
+            cov, shrink = self._shrunk(acts)
             if metric == "ens_diag":
                 cov = C.diagonal(cov)
-        else:
-            cov = self.affine_cov(observations)
         cov = jax.lax.stop_gradient(cov)
         return C.normalize(cov, eps=self.config["metric_eps"]), shrink
-
-    def affine_fm_loss(self, batch, grad_params, rng, weights):
-        b, d = batch["actions"].shape
-        x_rng, t_rng = jax.random.split(rng)
-        x_0 = jax.random.normal(x_rng, (b, d))
-        x_1 = batch["actions"]
-        t = jax.random.uniform(t_rng, (b, 1))
-        x_t = (1 - t) * x_0 + t * x_1
-        vel = x_1 - x_0
-        a, bb = self.network.select("affine")(batch["observations"], t, params=grad_params)
-        pred = jnp.einsum("...ij,...j->...i", a, x_t) + bb
-        err = jnp.mean((pred - vel) ** 2, axis=1)
-        if weights is None:
-            return jnp.mean(err)
-        return jnp.mean(weights * err)
 
     def actor_loss(self, batch, grad_params, rng):
         if self.config["metric"] == "iso":
@@ -136,15 +77,13 @@ class KalmanGFPAgent(GFPAgent):
         batch_size, action_dim = batch["actions"].shape
         rng, distill_rng, flow_x_rng, flow_t_rng = jax.random.split(rng, 4)
         cov_rng = jax.random.fold_in(distill_rng, 1)
-        aff_rng = jax.random.fold_in(distill_rng, 2)
 
         noises = jax.random.normal(distill_rng, (batch_size, action_dim))
         target_vabc_acts = self.compute_flow_actions(batch["observations"], noises=noises)
         actor_acts = self.network.select("actor")(batch["observations"], noises, params=grad_params)
-        cov_n, shrink = self.metric_cov(batch["observations"], cov_rng)
+        cov_n, shrink = self.metric_cov(batch["observations"], noises, cov_rng)
         diff = actor_acts - target_vabc_acts
-        maha = C.mahalanobis_sq(diff, cov_n) / action_dim
-        distill_loss = jnp.mean(maha)
+        distill_loss = jnp.mean(C.mahalanobis_sq(diff, cov_n) / action_dim)
 
         actor_acts = jnp.clip(actor_acts, -1, 1)
         qs = self.network.select("critic")(batch["observations"], actions=actor_acts)
@@ -162,7 +101,6 @@ class KalmanGFPAgent(GFPAgent):
         pred = self.network.select("vabc")(batch["observations"], x_t, t, params=grad_params)
         flow_error = jnp.mean((pred - vel) ** 2, axis=1)
         if self.config["eta_temperature"] == 0:
-            guidance = None
             VaBC_loss = jnp.mean(flow_error)
             g_info = dict()
         else:
@@ -172,11 +110,6 @@ class KalmanGFPAgent(GFPAgent):
             VaBC_loss = jnp.mean(guidance * flow_error)
 
         actor_loss = VaBC_loss + self.config["alpha"] * distill_loss + q_loss
-        extra = dict()
-        if self.config["metric"] == "affine":
-            aff_loss = self.affine_fm_loss(batch, grad_params, aff_rng, guidance)
-            actor_loss = actor_loss + aff_loss
-            extra["affine_loss"] = aff_loss
         if self.config["log_metrics"]:
             info = dict(
                 actor_loss=actor_loss,
@@ -185,7 +118,6 @@ class KalmanGFPAgent(GFPAgent):
                 q_loss=q_loss,
                 iso_sq=jnp.mean(diff ** 2),
                 shrinkage=shrink.mean(),
-                **extra,
                 **g_info,
             )
         else:
@@ -196,7 +128,7 @@ class KalmanGFPAgent(GFPAgent):
     def probe(self, batch, rng):
         obs = batch["observations"]
         b, d = batch["actions"].shape
-        r1, r2, r3 = jax.random.split(rng, 3)
+        r1, r2 = jax.random.split(rng)
         noises = jax.random.normal(r1, (b, d))
         a_omega = self.compute_flow_actions(obs, noises)
         a_theta = jnp.clip(self.network.select("actor")(obs, noises), -1, 1)
@@ -205,8 +137,6 @@ class KalmanGFPAgent(GFPAgent):
         q_vabc = self.critic_eval(obs, a_omega)
         lam = 1 / jnp.abs(q_actor).mean()
         g, _ = self.compute_guidance(batch, a_theta, a_omega, lam)
-        ens_cov, shrink = self.ensemble_cov(obs, r2)
-        ens_n = C.normalize(ens_cov, eps=self.config["metric_eps"])
         out = dict(
             q_actor=q_actor.mean(),
             q_data=q_data.mean(),
@@ -218,34 +148,14 @@ class KalmanGFPAgent(GFPAgent):
             g_q50=jnp.quantile(g, 0.5),
             g_q90=jnp.quantile(g, 0.9),
             g_above_50=jnp.mean(g > 0.5),
-            ens_shrink=shrink.mean(),
         )
-        for k, v in C.spectrum_stats(ens_n).items():
-            out[f"ens_{k}"] = v
-        if self.config["metric"] == "affine":
-            aff_n = C.normalize(self.affine_cov(obs), eps=self.config["metric_eps"])
-            for k, v in C.spectrum_stats(aff_n).items():
-                out[f"aff_{k}"] = v
+        if self.config["metric"] != "iso":
+            cov_n, shrink = self.metric_cov(obs, noises, r2)
+            out["shrink"] = shrink.mean()
+            for k, v in C.spectrum_stats(cov_n).items():
+                out[f"sig_{k}"] = v
         return out
 
     @classmethod
     def create(cls, seed, ex_observations, ex_actions, config):
-        config = with_defaults(config)
-        base = super(KalmanGFPAgent, cls).create(seed, ex_observations, ex_actions, dict(config))
-        if config["metric"] != "affine":
-            return base
-        assert base.config["encoder"] is None
-        action_dim = ex_actions.shape[-1]
-        aff_def = AffineVelocity(
-            hidden_dims=tuple(config["affine_hidden_dims"]),
-            action_dim=action_dim,
-            encode_time_dim=base.config["encode_time_dim"],
-        )
-        aff_rng = jax.random.fold_in(jax.random.PRNGKey(seed), 7)
-        aff_params = aff_def.init(aff_rng, ex_observations, ex_actions[..., :1])["params"]
-        modules = dict(base.network.model_def.modules)
-        modules["affine"] = aff_def
-        params = dict(base.network.params)
-        params["modules_affine"] = aff_params
-        network = TrainState.create(ModuleDict(modules), params, tx=base.network.tx)
-        return base.replace(network=network)
+        return super(KalmanGFPAgent, cls).create(seed, ex_observations, ex_actions, with_defaults(config))

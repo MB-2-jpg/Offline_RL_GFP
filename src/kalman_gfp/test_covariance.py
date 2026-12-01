@@ -61,7 +61,7 @@ def test_affine_ode_moments_match_monte_carlo_fine_grid():
 
 def test_affine_ode_can_lose_definiteness_on_coarse_grid():
     d = 2
-    a_seq = jnp.broadcast_to(-12.0 * jnp.eye(d), (10, d, d))
+    a_seq = jnp.zeros((10, d, d)).at[9].set(-12.0 * jnp.eye(d))
     b_seq = jnp.zeros((10, d))
     _, cov_ode = C.affine_moments_ode(a_seq, b_seq)
     _, cov_dis = C.affine_moments(a_seq, b_seq)
@@ -72,12 +72,39 @@ def test_affine_ode_can_lose_definiteness_on_coarse_grid():
 def test_ledoit_wolf_matches_sklearn():
     sk = pytest.importorskip("sklearn.covariance")
     rs = np.random.RandomState(0)
-    for k, d in [(16, 5), (16, 21), (200, 3)]:
-        x = rs.normal(size=(k, d)) @ rs.normal(size=(d, d))
-        ours, shrink = C.ledoit_wolf(jnp.asarray(x))
-        ref, ref_shrink = sk.ledoit_wolf(x)
-        np.testing.assert_allclose(np.asarray(ours), ref, rtol=1e-4, atol=1e-5 * np.abs(ref).max())
-        np.testing.assert_allclose(float(shrink), ref_shrink, rtol=1e-4, atol=1e-6)
+    with jax.enable_x64(True):
+        for k, d in [(16, 5), (16, 21), (200, 3)]:
+            x = rs.normal(size=(k, d)) @ rs.normal(size=(d, d))
+            ours, shrink = C.ledoit_wolf(jnp.asarray(x, jnp.float64))
+            ref, ref_shrink = sk.ledoit_wolf(x)
+            np.testing.assert_allclose(np.asarray(ours), ref, rtol=1e-8, atol=1e-10)
+            np.testing.assert_allclose(float(shrink), ref_shrink, rtol=1e-8, atol=1e-12)
+
+
+def test_ledoit_wolf_centered_matches_sklearn():
+    sk = pytest.importorskip("sklearn.covariance")
+    rs = np.random.RandomState(1)
+    with jax.enable_x64(True):
+        x = rs.normal(size=(16, 4)) @ rs.normal(size=(4, 4))
+        ours, shrink = C.ledoit_wolf(jnp.asarray(x, jnp.float64), assume_centered=True)
+        ref, ref_shrink = sk.ledoit_wolf(x, assume_centered=True)
+        np.testing.assert_allclose(np.asarray(ours), ref, rtol=1e-8, atol=1e-10)
+        np.testing.assert_allclose(float(shrink), ref_shrink, rtol=1e-8, atol=1e-12)
+
+
+def test_kernel_cov_matches_direct_weighted_sum():
+    rs = np.random.RandomState(2)
+    with jax.enable_x64(True):
+        x = rs.normal(size=(16, 3))
+        c = rs.normal(size=3) * 0.3
+        cov, _, ess = C.kernel_cov(jnp.asarray(x), jnp.asarray(c), shrink=False)
+        dist = np.linalg.norm(x[:, None] - x[None], axis=-1)
+        h = np.median(dist[np.triu_indices(16, 1)])
+        w = np.exp(-((x - c) ** 2).sum(1) / h ** 2)
+        w = w / w.sum()
+        ref = np.einsum("k,ki,kj->ij", w, x - c, x - c)
+        np.testing.assert_allclose(np.asarray(cov), ref, rtol=1e-8)
+        np.testing.assert_allclose(float(ess), 1 / (w ** 2).sum(), rtol=1e-8)
 
 
 def test_normalize_and_mahalanobis():

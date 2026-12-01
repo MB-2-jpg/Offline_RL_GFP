@@ -1,16 +1,14 @@
-\documentclass[12pt]{extarticle}
+\documentclass[11pt]{extarticle}
 
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
 \usepackage{lmodern}
 \renewcommand{\familydefault}{\sfdefault}
-\usepackage[a3paper,portrait,margin=14mm]{geometry}
+\usepackage[a3paper,portrait,margin=13mm]{geometry}
 \usepackage{amsmath,amssymb}
 \usepackage{graphicx}
 \usepackage{booktabs}
 \usepackage{xcolor}
-\usepackage{pgfplots}
-\pgfplotsset{compat=1.17}
 \usepackage{enumitem}
 
 \graphicspath{{figures/}}
@@ -26,18 +24,11 @@
 
 \color{dgrey}
 
-\newcommand{\posterauthors}{Author 1 \quad Author 2}
+\newcommand{\posterauthors}{Mohamed Boudouh \quad Oualid Chabane}
 
-\newcommand{\head}[1]{\par\vspace{4mm}{\color{inria}\Large\bfseries #1}\par\vspace{0.6mm}{\color{lgrey}\hrule height 0.6pt}\vspace{2mm}}
+\newcommand{\head}[1]{\par\vspace{2.5mm}{\color{inria}\Large\bfseries #1}\par\vspace{0.6mm}{\color{lgrey}\hrule height 0.6pt}\vspace{2mm}}
 \newcommand{\hi}[1]{\textcolor{inria}{\bfseries #1}}
-
-\pgfplotsset{profile/.style={width=\linewidth,height=7.2cm,xmin=0,xmax=100,ymin=0,ymax=1,
-  xlabel={score threshold $\tau$},ylabel={fraction of runs $>\tau$},
-  xtick={0,50,100},ytick={0,0.5,1},
-  axis line style={mgrey},tick style={mgrey},
-  tick label style={font=\scriptsize},label style={font=\small},
-  legend style={font=\scriptsize,at={(0.98,0.98)},anchor=north east,draw=none,fill=none},
-  legend cell align=left}}
+\newcommand{\step}[1]{{\color{inria}\bfseries #1}}
 
 \begin{document}
 
@@ -51,69 +42,67 @@
 {\color{inria}\hrule height 2pt}
 
 \head{The problem}
-In offline RL the policy learns from a fixed dataset, with no interaction. The critic $Q$ overestimates actions it has never seen, so standard methods keep the actor close to the data:
+Offline RL learns a policy from a fixed dataset $\mathcal{D}=\{(s,a,r,s')\}$, with no interaction. The critic estimates
 \[
-\mathcal{L}^A=\mathbb{E}\big[-Q(s,a_\theta)+\alpha\|a_\theta-a\|^2\big]
+Q^\pi(s,a)=\mathbb{E}\Big[\sum_{t\ge 0}\gamma^t r(s_t,a_t)\;\Big|\;s_0=s,\ a_0=a\Big],
 \]
-But this imitates \hi{every} dataset action, including the bad ones.
-
-\head{The idea}
-Imitate only the \hi{good} actions. Three networks are trained jointly:
-\begin{itemize}
-\item \textbf{Critic} $Q_\phi$, Bellman loss.
-\item \textbf{Actor} $\pi_\theta$, one step: maximise $Q$, stay near the flow.
-\item \textbf{Flow policy} $\pi_\omega$: flow matching weighted by $g_\eta$.
-\end{itemize}
+with $s_t\sim p(\cdot\mid s_{t-1},a_{t-1})$ and $a_t\sim\pi(\cdot\mid s_t)$ for $t\ge1$, and is trained on the Bellman equation
 \[
-\mathcal{L}^{\mathrm{VaBC}}=\mathbb{E}\big[\,g_\eta(s,a)\,\|v_\omega(t,s,a_t)-(a-\epsilon)\|^2\big]
+Q^\pi(s,a)=r(s,a)+\gamma\,\mathbb{E}_{s'\sim p(\cdot\mid s,a)}\,\mathbb{E}_{a'\sim\pi(\cdot\mid s')}\big[Q^\pi(s',a')\big].
 \]
-\[
-g_\eta(s,a)=\sigma\Big(\tfrac{\lambda}{\eta}\big[Q(s,a)-Q(s,a_\theta)\big]\Big)
-\]
-A dataset action is cloned more when it beats the actor's proposal. The temperature $\eta$ sets how hard this filter is, and the paper fixes it per task.
-
-\head{Limitations}
-\begin{itemize}
-\item Everything relies on the critic.
-\item $\eta$ is fixed for the whole run. \hi{$\to$ A}
-\item The flow policy alone stays weaker than the actor. Is it averaging good actions? \hi{$\to$ B}
-\end{itemize}
+$s'$ comes from the dataset, but $a'$ comes from the actor and may never appear in the data, where $Q$ is overestimated (\hi{extrapolation error}). Standard methods keep the actor close to the data, $\mathcal{L}^A=\mathbb{E}\big[-Q(s,a_\theta)+\alpha\|a_\theta-a\|^2\big]$, but this imitates \hi{every} dataset action, including the bad ones.
 \end{minipage}\hfill
 \begin{minipage}[t]{0.49\linewidth}\vspace{0pt}
-\includegraphics[width=\linewidth]{figure-gfp-overview.png}\\[1mm]
-{\small\color{mgrey} The architecture: a critic, a one-step actor and a flow policy, trained together. Figure from the paper.}
+\includegraphics[width=\linewidth]{figure-gfp-overview.png}\\[0.5mm]
+{\small\color{mgrey} The GFP architecture (paper, Fig.\ 1).}
+
+\head{Where GFP sits among existing methods}
+\includegraphics[width=\linewidth]{paper_fig5.png}\\[0.5mm]
+{\small ${\color{inria}\star}$ marks a diffusion or flow model. Without the guidance, GFP is \textbf{FQL}; without the one-step actor, it is \textbf{FAWAC}. GFP puts \hi{weighted cloning inside the regulariser}. {\color{mgrey}(Paper, Fig.\ 5.)}}
+\end{minipage}
+
+\vspace{2mm}
+{\color{lgrey}\hrule height 0.6pt}
+
+\begin{minipage}[t]{0.47\linewidth}\vspace{0pt}
+\head{The idea}
+Imitate only the \hi{good} actions. A flow policy $\pi_\omega$ clones the dataset, but each action is weighted by how it compares with the actor's own proposal $a_\theta$:
+\[
+g_\eta(s,a)=\sigma\Big(\tfrac{\lambda}{\eta}\big[Q(s,a)-Q(s,a_\theta)\big]\Big)\in(0,1).
+\]
+The one-step actor $\pi_\theta$ maximises $Q$ while staying close to this flow. Each policy guides the other. The temperature $\eta$ sets how hard the filter is; the paper fixes it per task.
+
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\linewidth}\vspace{0pt}
+\head{The algorithm}
+Repeat for each batch $(s,a,r,s')$ drawn from $\mathcal{D}$:
+
+\vspace{1mm}
+\step{1. Critic.} Next action from the actor, $a'=\mu_\theta(s',z')$; minimise\par\centerline{$\big(Q_\phi(s,a)-r-\gamma\,Q_{\bar\phi}(s',a')\big)^2$}
+
+\step{2. Actor.} Same noise $z$: actor action $a_\theta=\mu_\theta(s,z)$, flow action $a_\omega$ ($M$ Euler steps); minimise\par\centerline{$-\lambda\,Q_\phi(s,a_\theta)+\alpha\,\|a_\theta-a_\omega\|^2$}
+
+\step{3. Flow.} Weight the dataset action by $g=g_\eta(s,a)$; with $a_t=(1-t)\epsilon+ta$, minimise\par\centerline{$g\,\|v_\omega(t,s,a_t)-(a-\epsilon)\|^2$}
+
+At test time only the \hi{one-step actor} runs: no ODE to integrate.
+\end{minipage}
+
+\vspace{2mm}
+{\color{lgrey}\hrule height 0.6pt}
 
 \head{Results}
-Both plots are performance profiles on the 65 OGBench tasks where every method was evaluated (8 seeds each, the authors' published runs): for each threshold $\tau$, the share of runs scoring above it. A higher curve is better.
-
-\begin{minipage}[t]{0.49\linewidth}
-\begin{tikzpicture}
-\begin{axis}[profile,title={\small Final policies}]
-\addplot[lgrey,very thick] table[x=tau,y=frac]{data/profile_rebrac.dat};
-\addlegendentry{ReBRAC}
-\addplot[mgrey,very thick] table[x=tau,y=frac]{data/profile_fql-actor.dat};
-\addlegendentry{FQL}
-\addplot[inria,very thick] table[x=tau,y=frac]{data/profile_gfp-actor.dat};
-\addlegendentry{GFP}
-\end{axis}
-\end{tikzpicture}
+\begin{minipage}[t]{0.64\linewidth}\vspace{0pt}
+\includegraphics[width=\linewidth]{paper_fig3.png}
 \end{minipage}\hfill
-\begin{minipage}[t]{0.49\linewidth}
-\begin{tikzpicture}
-\begin{axis}[profile,title={\small Flow policy alone},ylabel={}]
-\addplot[mgrey,very thick] table[x=tau,y=frac]{data/profile_fql-bc.dat};
-\addlegendentry{plain cloning (FQL)}
-\addplot[inria,very thick] table[x=tau,y=frac]{data/profile_gfp-vabc.dat};
-\addlegendentry{value-aware (GFP)}
-\end{axis}
-\end{tikzpicture}
+\begin{minipage}[t]{0.34\linewidth}\vspace{0pt}\small
+Performance profiles on OGBench: the share of runs scoring above each threshold $\tau$; higher is better.
+\textbf{(a)} 50 tasks, 10 prior methods. \textbf{(b)} 105 tasks, baselines re-tuned. \textbf{(c)} 30 noisy and explore tasks, where GFP's lead is largest. {\color{mgrey} Paper, Fig.\ 3.}
+
+\normalsize\textbf{Limitations.} Everything relies on the critic. $\eta$ is fixed for the whole run \hi{$\to$ A}. The flow policy alone stays weaker than the actor: is it averaging good actions? \hi{$\to$ B}
 \end{minipage}
 
-\textbf{Left:} GFP is above both baselines at every threshold (mean 52.0 vs 43.8 for FQL and 43.4 for ReBRAC).
-\textbf{Right:} the same flow network, trained by plain cloning, almost never succeeds (mean 2.2). With the value-aware weights it reaches 37.3: \hi{the weighting alone turns imitation into a usable policy.}
-\end{minipage}
 
-\vfill
+\vspace{8mm}
 
 {\color{inria}\hrule height 2pt}
 \vspace{2mm}
@@ -121,13 +110,13 @@ Both plots are performance profiles on the 65 OGBench tasks where every method w
 
 \begin{minipage}[t]{0.48\linewidth}\vspace{0pt}
 \head{A. A temperature that changes during training}
-Weak filtering while $Q$ is still unreliable, strong filtering at the end. \texttt{pen-human}, $10^6$ steps, 2 seeds.
+\large Weak filtering while $Q$ is still unreliable, strong filtering at the end. \texttt{pen-human}, $10^6$ steps, 2 seeds.
 
 \vspace{1mm}
-\begin{minipage}[c]{0.50\linewidth}
-\includegraphics[width=\linewidth,trim=0 0 372 27,clip]{2_schedules.png}
+\begin{minipage}[c]{0.52\linewidth}
+\includegraphics[width=\linewidth,height=5.2cm,trim=0 0 372 27,clip]{2_schedules.png}
 \end{minipage}\hfill
-\begin{minipage}[c]{0.47\linewidth}\small
+\begin{minipage}[c]{0.46\linewidth}\normalsize
 \begin{tabular}{@{}lcc@{}}
 \toprule
 $\eta(t)$ & actor & flow\\
@@ -145,7 +134,7 @@ constant $\eta^\star$ & 45.9 & 53.6\\
 \end{minipage}\hfill
 \begin{minipage}[t]{0.48\linewidth}\vspace{0pt}
 \head{B. Flow matching in a latent action space}
-Flow matching can average two good actions into a bad one. A latent space with convex support avoids this on toy data:
+\large Flow matching can average two good actions into a bad one. A latent space with convex support avoids this on toy data:
 
 \vspace{1mm}
 \includegraphics[width=\linewidth,trim=0 0 0 252,clip]{toy_convex_hull.png}

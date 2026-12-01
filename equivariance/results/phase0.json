@@ -1,0 +1,1060 @@
+{
+ "cube-double-noisy-singletask-task2-v0": {
+  "geometry": {
+   "arm_swap": {
+    "median": 0.2626922026065499,
+    "max": 0.289013070793787
+   },
+   "arm_noswap": {
+    "median": 0.2626922026065499,
+    "max": 0.289013070793787
+   },
+   "gripper_swap": {
+    "median": 2.910173250373069e-13,
+    "max": 9.708886127562357e-11
+   },
+   "gripper_noswap": {
+    "median": 0.12431303239890266,
+    "max": 0.14946763204131575
+   },
+   "pinch_pose_err_max": 1.2531163396805121e-10,
+   "ik_residual_max": 9.609351869080124e-11,
+   "linear_joint_map_pinch_err_m": {
+    "median": 0.268,
+    "max": 0.2680000000000004
+   }
+  },
+  "dynamics": {
+   "n": 1000,
+   "seconds": 3.3689160346984863,
+   "frac_contact": 0.422,
+   "target_pos_err_max": 4.618423225633331e-09,
+   "target_rot_err_max": 1.7881247371676068e-08,
+   "blocks": {
+    "joint_pos": {
+     "step": 0.026652546599507332,
+     "sym": 0.014242488105536358,
+     "sym_rel": 0.5343762575317899,
+     "sym_rel_median": 0.1637831780105562,
+     "sym_rel_p95": 0.49153963350066304,
+     "sym_rel_free": 0.7427234469323494,
+     "sym_rel_contact": 0.24900972797367724,
+     "map_consistency": 0.0,
+     "repro": 0.002314691963963151,
+     "repro_rel": 0.08684693431906194
+    },
+    "joint_vel": {
+     "step": 0.42865505814552307,
+     "sym": 0.05549626082644801,
+     "sym_rel": 0.12946601182437867,
+     "sym_rel_median": 0.08184244213622736,
+     "sym_rel_p95": 0.29605325268104477,
+     "sym_rel_free": 0.12168203485461107,
+     "sym_rel_contact": 0.14012747791093239,
+     "map_consistency": 0.0,
+     "repro": 0.032441085862006135,
+     "repro_rel": 0.07568109892918326
+    },
+    "eff_pos": {
+     "step": 0.0952066034078598,
+     "sym": 0.015427425175660868,
+     "sym_rel": 0.16204154568534113,
+     "sym_rel_median": 0.15188552072425013,
+     "sym_rel_p95": 0.3574095474407053,
+     "sym_rel_free": 0.14511005763237136,
+     "sym_rel_contact": 0.18523206723656516,
+     "map_consistency": 0.0034191657114832296,
+     "repro": 0.009327862436739434,
+     "repro_rel": 0.09797495239673018
+    },
+    "eff_yaw": {
+     "step": 0.018605992197990417,
+     "sym": 0.007414725007077506,
+     "sym_rel": 0.39851274407598375,
+     "sym_rel_median": 0.1669989296502921,
+     "sym_rel_p95": 0.9137456862461871,
+     "sym_rel_free": 0.40016393664149186,
+     "sym_rel_contact": 0.3962511580502406,
+     "map_consistency": 0.0007358975323016246,
+     "repro": 0.0014586939783939803,
+     "repro_rel": 0.07839915027759335
+    },
+    "gripper_open": {
+     "step": 0.14637593924999237,
+     "sym": 0.002562363082846454,
+     "sym_rel": 0.01750535706876147,
+     "sym_rel_median": 0.0009209137154653737,
+     "sym_rel_p95": 0.05346725514379461,
+     "sym_rel_free": 0.018485323966227457,
+     "sym_rel_contact": 0.01616312752673461,
+     "map_consistency": 0.00018821644151466898,
+     "repro": 0.018934749294002386,
+     "repro_rel": 0.12935697896130408
+    },
+    "gripper_contact": {
+     "step": 0.14388595521450043,
+     "sym": 0.037121172971985555,
+     "sym_rel": 0.2579902459322492,
+     "sym_rel_median": 0.0,
+     "sym_rel_p95": 0.6716796277125271,
+     "sym_rel_free": 0.31181045412768527,
+     "sym_rel_contact": 0.1842744157498746,
+     "map_consistency": 0.06505120963149533,
+     "repro": 0.03716608515340472,
+     "repro_rel": 0.2583023832868104
+    },
+    "cube0_pos": {
+     "step": 0.028281377628445625,
+     "sym": 0.004848613919227768,
+     "sym_rel": 0.1714419284282317,
+     "sym_rel_median": 0.0,
+     "sym_rel_p95": 0.9586106349635709,
+     "sym_rel_free": 0.052040487693100546,
+     "sym_rel_contact": 0.3349822903829847,
+     "map_consistency": 4.673179743715691e-08,
+     "repro": 0.003530367995485145,
+     "repro_rel": 0.12483012821604114
+    },
+    "cube0_quat": {
+     "step": 0.007908862084150314,
+     "sym": 0.0028114422353121772,
+     "sym_rel": 0.3554799926207366,
+     "sym_rel_median": 7.975819122767228e-16,
+     "sym_rel_p95": 1.7401986915025196,
+     "sym_rel_free": 0.270070076996483,
+     "sym_rel_contact": 0.47246324198286593,
+     "map_consistency": 0.0,
+     "repro": 0.002862029456869365,
+     "repro_rel": 0.3618762631611683
+    },
+    "cube0_yaw": {
+     "step": 0.04087672382593155,
+     "sym": 0.019772767715525063,
+     "sym_rel": 0.4837170366129374,
+     "sym_rel_median": 0.0,
+     "sym_rel_p95": 2.236939185707776,
+     "sym_rel_free": 0.3131584452858159,
+     "sym_rel_contact": 0.7173257233121703,
+     "map_consistency": 0.08244138335455882,
+     "repro": 0.11010207850792955,
+     "repro_rel": 2.693515238079881
+    },
+    "cube1_pos": {
+     "step": 0.027240963652729988,
+     "sym": 0.00492025163790576,
+     "sym_rel": 0.18061958822857835,
+     "sym_rel_median": 0.0,
+     "sym_rel_p95": 1.0224609104771312,
+     "sym_rel_free": 0.05839420524052804,
+     "sym_rel_contact": 0.34802781421695056,
+     "map_consistency": 4.636870775072872e-08,
+     "repro": 0.0033319446434046376,
+     "repro_rel": 0.12231375827524084
+    },
+    "cube1_quat": {
+     "step": 0.008296635001897812,
+     "sym": 0.00337654451473351,
+     "sym_rel": 0.40697758958434876,
+     "sym_rel_median": 6.814335904755497e-16,
+     "sym_rel_p95": 2.3315567223744966,
+     "sym_rel_free": 0.2705359839834596,
+     "sym_rel_contact": 0.5938573242699267,
+     "map_consistency": 0.0,
+     "repro": 0.002484986137054535,
+     "repro_rel": 0.2995173508881742
+    },
+    "cube1_yaw": {
+     "step": 0.03905039280653,
+     "sym": 0.023770449435250564,
+     "sym_rel": 0.608712172320983,
+     "sym_rel_median": 0.0,
+     "sym_rel_p95": 3.1835471032945057,
+     "sym_rel_free": 0.4359745140324863,
+     "sym_rel_contact": 0.8453054578440901,
+     "map_consistency": 0.0933122092719043,
+     "repro": 0.10490324563719387,
+     "repro_rel": 2.6863557085564573
+    }
+   }
+  },
+  "scene": {
+   "n_static_geoms": 4,
+   "n_unmatched": 0,
+   "unmatched": [],
+   "bounds": {
+    "_workspace_bounds": [
+     [
+      0.25,
+      -0.35,
+      0.02
+     ],
+     [
+      0.6,
+      0.35,
+      0.35
+     ]
+    ],
+    "_arm_sampling_bounds": [
+     [
+      0.25,
+      -0.35,
+      0.2
+     ],
+     [
+      0.6,
+      0.35,
+      0.35
+     ]
+    ],
+    "_object_sampling_bounds": [
+     [
+      0.3,
+      -0.3
+     ],
+     [
+      0.55,
+      0.3
+     ]
+    ],
+    "_target_sampling_bounds": [
+     [
+      0.3,
+      -0.3
+     ],
+     [
+      0.55,
+      0.3
+     ]
+    ]
+   },
+   "bounds_symmetric_in_y": {
+    "_workspace_bounds": true,
+    "_arm_sampling_bounds": true,
+    "_object_sampling_bounds": true,
+    "_target_sampling_bounds": true
+   }
+  },
+  "reach": {
+   "n": 400,
+   "reach_original": 1.0,
+   "reach_mirror": 1.0,
+   "agree": 1.0
+  },
+  "goals": [
+   {
+    "task": 1,
+    "name": "task1_single_pnp",
+    "goal_invariant": false,
+    "goal_invariant_up_to_cube_swap": false,
+    "init_invariant": false,
+    "goal": [
+     [
+      0.425,
+      0.0,
+      0.02
+     ],
+     [
+      0.425,
+      0.1,
+      0.02
+     ]
+    ]
+   },
+   {
+    "task": 2,
+    "name": "task2_double_pnp1",
+    "goal_invariant": false,
+    "goal_invariant_up_to_cube_swap": false,
+    "init_invariant": false,
+    "goal": [
+     [
+      0.35,
+      0.1,
+      0.02
+     ],
+     [
+      0.5,
+      0.1,
+      0.02
+     ]
+    ]
+   },
+   {
+    "task": 3,
+    "name": "task3_double_pnp2",
+    "goal_invariant": false,
+    "goal_invariant_up_to_cube_swap": true,
+    "init_invariant": true,
+    "goal": [
+     [
+      0.425,
+      -0.2,
+      0.02
+     ],
+     [
+      0.425,
+      0.2,
+      0.02
+     ]
+    ]
+   },
+   {
+    "task": 4,
+    "name": "task4_swap",
+    "goal_invariant": false,
+    "goal_invariant_up_to_cube_swap": true,
+    "init_invariant": false,
+    "goal": [
+     [
+      0.425,
+      0.1,
+      0.02
+     ],
+     [
+      0.425,
+      -0.1,
+      0.02
+     ]
+    ]
+   },
+   {
+    "task": 5,
+    "name": "task5_stack",
+    "goal_invariant": true,
+    "goal_invariant_up_to_cube_swap": true,
+    "init_invariant": false,
+    "goal": [
+     [
+      0.425,
+      0.0,
+      0.02
+     ],
+     [
+      0.425,
+      0.0,
+      0.06
+     ]
+    ]
+   }
+  ]
+ },
+ "puzzle-4x4-play-singletask-task1-v0": {
+  "geometry": {
+   "arm_swap": {
+    "median": 0.2621673094398458,
+    "max": 0.2689750198256663
+   },
+   "arm_noswap": {
+    "median": 0.2621673094398458,
+    "max": 0.2689750198256663
+   },
+   "gripper_swap": {
+    "median": 2.95448029592699e-13,
+    "max": 9.80293744797355e-11
+   },
+   "gripper_noswap": {
+    "median": 0.11197625155150186,
+    "max": 0.11516675549548944
+   },
+   "pinch_pose_err_max": 1.275926570079037e-10,
+   "ik_residual_max": 9.861293979107919e-11,
+   "linear_joint_map_pinch_err_m": {
+    "median": 0.268,
+    "max": 0.26800000000000035
+   }
+  },
+  "dynamics": {
+   "n": 1000,
+   "seconds": 4.585897445678711,
+   "frac_contact": 0.56,
+   "target_pos_err_max": 4.954103410193917e-09,
+   "target_rot_err_max": 1.7880588820337606e-08,
+   "blocks": {
+    "joint_pos": {
+     "step": 0.01927400566637516,
+     "sym": 0.0026624817176929376,
+     "sym_rel": 0.138138473329279,
+     "sym_rel_median": 0.12563378665600822,
+     "sym_rel_p95": 0.2939622939445699,
+     "sym_rel_free": 0.13580376016560264,
+     "sym_rel_contact": 0.1399728908150248,
+     "map_consistency": 0.0,
+     "repro": 0.0002591285359814663,
+     "repro_rel": 0.013444456770786055
+    },
+    "joint_vel": {
+     "step": 0.11734448373317719,
+     "sym": 0.026287890240691142,
+     "sym_rel": 0.22402322976225836,
+     "sym_rel_median": 0.194512435287757,
+     "sym_rel_p95": 0.4831929842212847,
+     "sym_rel_free": 0.2192852623327282,
+     "sym_rel_contact": 0.22774591845688924,
+     "map_consistency": 0.0,
+     "repro": 0.003435911061694095,
+     "repro_rel": 0.02928055032826949
+    },
+    "eff_pos": {
+     "step": 0.06837872415781021,
+     "sym": 0.006581771705387892,
+     "sym_rel": 0.09625467258204354,
+     "sym_rel_median": 0.07532194304252304,
+     "sym_rel_p95": 0.24618787654228996,
+     "sym_rel_free": 0.09640908973406613,
+     "sym_rel_contact": 0.09613334481974005,
+     "map_consistency": 2.1952317507960312e-07,
+     "repro": 0.0011096992190179971,
+     "repro_rel": 0.016228720741512218
+    },
+    "eff_yaw": {
+     "step": 0.02034015581011772,
+     "sym": 0.0035097845219708127,
+     "sym_rel": 0.1725544560590315,
+     "sym_rel_median": 0.10556273025508846,
+     "sym_rel_p95": 0.5380637313150548,
+     "sym_rel_free": 0.17133923784107355,
+     "sym_rel_contact": 0.1735092703731413,
+     "map_consistency": 3.08409608909696e-08,
+     "repro": 0.00033237923424817115,
+     "repro_rel": 0.016341036782168458
+    },
+    "gripper_open": {
+     "step": 0.03988717496395111,
+     "sym": 9.423635589944457e-05,
+     "sym_rel": 0.002362572831608473,
+     "sym_rel_median": 0.0011817433936447022,
+     "sym_rel_p95": 0.005644013751094276,
+     "sym_rel_free": 0.0021786465468207655,
+     "sym_rel_contact": 0.0025070863410845286,
+     "map_consistency": 5.905384570360184e-05,
+     "repro": 0.0010352437454270778,
+     "repro_rel": 0.025954301009352043
+    },
+    "gripper_contact": {
+     "step": 0.11625680327415466,
+     "sym": 0.014849800380495064,
+     "sym_rel": 0.1277327430505425,
+     "sym_rel_median": 0.010384041963728365,
+     "sym_rel_p95": 0.32312087509933674,
+     "sym_rel_free": 0.12592426014887323,
+     "sym_rel_contact": 0.12915369390185405,
+     "map_consistency": 0.061729162098914894,
+     "repro": 0.012390557186172857,
+     "repro_rel": 0.10657920084860471
+    },
+    "button_state": {
+     "step": 0.006312500219792128,
+     "sym": 0.0,
+     "sym_rel": 0.0,
+     "sym_rel_median": 0.0,
+     "sym_rel_p95": 0.0,
+     "sym_rel_free": 0.0,
+     "sym_rel_contact": 0.0,
+     "map_consistency": 0.0,
+     "repro": 0.0,
+     "repro_rel": 0.0
+    },
+    "button_pos": {
+     "step": 0.01189459953457117,
+     "sym": 0.00012720787967059302,
+     "sym_rel": 0.010694591213505631,
+     "sym_rel_median": 0.0,
+     "sym_rel_p95": 0.06540478846680958,
+     "sym_rel_free": 0.009487894167083438,
+     "sym_rel_contact": 0.011642710321408786,
+     "map_consistency": 1.223772414959967e-09,
+     "repro": 0.00014535542146765392,
+     "repro_rel": 0.012220287118131576
+    },
+    "button_vel": {
+     "step": 0.0013312565861269832,
+     "sym": 0.00018076329943711547,
+     "sym_rel": 0.13578396630735856,
+     "sym_rel_median": 0.0,
+     "sym_rel_p95": 0.9527734959920917,
+     "sym_rel_free": 0.08048000372426409,
+     "sym_rel_contact": 0.1792370797655042,
+     "map_consistency": 0.0,
+     "repro": 0.00020709323012306523,
+     "repro_rel": 0.15556222014687668
+    }
+   }
+  },
+  "scene": {
+   "n_static_geoms": 196,
+   "n_unmatched": 0,
+   "unmatched": [],
+   "bounds": {
+    "_workspace_bounds": [
+     [
+      0.25,
+      -0.35,
+      0.02
+     ],
+     [
+      0.6,
+      0.35,
+      0.35
+     ]
+    ],
+    "_arm_sampling_bounds": [
+     [
+      0.25,
+      -0.2,
+      0.2
+     ],
+     [
+      0.6,
+      0.2,
+      0.25
+     ]
+    ],
+    "_object_sampling_bounds": [
+     [
+      0.3,
+      -0.3
+     ],
+     [
+      0.55,
+      0.3
+     ]
+    ],
+    "_target_sampling_bounds": [
+     [
+      0.3,
+      -0.3
+     ],
+     [
+      0.55,
+      0.3
+     ]
+    ]
+   },
+   "bounds_symmetric_in_y": {
+    "_workspace_bounds": true,
+    "_arm_sampling_bounds": true,
+    "_object_sampling_bounds": true,
+    "_target_sampling_bounds": true
+   }
+  },
+  "reach": {
+   "n": 400,
+   "reach_original": 1.0,
+   "reach_mirror": 1.0,
+   "agree": 1.0
+  },
+  "goals": [
+   {
+    "task": 1,
+    "name": "task1",
+    "goal_invariant": true,
+    "init_invariant": true
+   },
+   {
+    "task": 2,
+    "name": "task2",
+    "goal_invariant": true,
+    "init_invariant": true
+   },
+   {
+    "task": 3,
+    "name": "task3",
+    "goal_invariant": false,
+    "init_invariant": false
+   },
+   {
+    "task": 4,
+    "name": "task4",
+    "goal_invariant": true,
+    "init_invariant": true
+   },
+   {
+    "task": 5,
+    "name": "task5",
+    "goal_invariant": true,
+    "init_invariant": false
+   }
+  ]
+ },
+ "scene-play-singletask-task2-v0": {
+  "scene": {
+   "n_static_geoms": 77,
+   "n_unmatched": 49,
+   "unmatched": [
+    {
+     "body": "drawer_base",
+     "geom": "//unnamed_geom_31",
+     "pos": [
+      0.33,
+      -0.43,
+      0.086
+     ]
+    },
+    {
+     "body": "drawer_base",
+     "geom": "//unnamed_geom_32",
+     "pos": [
+      0.44,
+      -0.42,
+      0.084
+     ]
+    },
+    {
+     "body": "drawer_base",
+     "geom": "//unnamed_geom_33",
+     "pos": [
+      0.22,
+      -0.42,
+      0.084
+     ]
+    },
+    {
+     "body": "drawer_base",
+     "geom": "//unnamed_geom_34",
+     "pos": [
+      0.33,
+      -0.512,
+      0.076
+     ]
+    },
+    {
+     "body": "drawer_base",
+     "geom": "//unnamed_geom_35",
+     "pos": [
+      0.33,
+      -0.412,
+      0.014
+     ]
+    },
+    {
+     "body": "drawer_base",
+     "geom": "//unnamed_geom_36",
+     "pos": [
+      0.33,
+      -0.42,
+      0.16
+     ]
+    },
+    {
+     "body": "drawer_link",
+     "geom": "//unnamed_geom_37",
+     "pos": [
+      0.33,
+      -0.41,
+      0.085
+     ]
+    },
+    {
+     "body": "drawer_link",
+     "geom": "drawer_handle",
+     "pos": [
+      0.33,
+      -0.282,
+      0.09
+     ]
+    },
+    {
+     "body": "drawer_link",
+     "geom": "//unnamed_geom_39",
+     "pos": [
+      0.33,
+      -0.328,
+      0.098
+     ]
+    },
+    {
+     "body": "drawer_link",
+     "geom": "//unnamed_geom_40",
+     "pos": [
+      0.33,
+      -0.492,
+      0.098
+     ]
+    },
+    {
+     "body": "drawer_link",
+     "geom": "//unnamed_geom_41",
+     "pos": [
+      0.422,
+      -0.41,
+      0.098
+     ]
+    },
+    {
+     "body": "drawer_link",
+     "geom": "//unnamed_geom_42",
+     "pos": [
+      0.238,
+      -0.41,
+      0.098
+     ]
+    },
+    {
+     "body": "drawer_link",
+     "geom": "//unnamed_geom_43",
+     "pos": [
+      0.33,
+      -0.41,
+      0.038
+     ]
+    },
+    {
+     "body": "drawer_link",
+     "geom": "//unnamed_geom_44",
+     "pos": [
+      0.38,
+      -0.29,
+      0.09
+     ]
+    },
+    {
+     "body": "drawer_link",
+     "geom": "//unnamed_geom_45",
+     "pos": [
+      0.33,
+      -0.26,
+      0.09
+     ]
+    },
+    {
+     "body": "drawer_link",
+     "geom": "//unnamed_geom_46",
+     "pos": [
+      0.28,
+      -0.29,
+      0.09
+     ]
+    },
+    {
+     "body": "window",
+     "geom": "//unnamed_geom_47",
+     "pos": [
+      0.3,
+      0.3,
+      0.01
+     ]
+    },
+    {
+     "body": "window",
+     "geom": "//unnamed_geom_48",
+     "pos": [
+      0.3,
+      0.3,
+      0.202
+     ]
+    },
+    {
+     "body": "window",
+     "geom": "//unnamed_geom_49",
+     "pos": [
+      0.084,
+      0.3,
+      0.202
+     ]
+    },
+    {
+     "body": "window",
+     "geom": "//unnamed_geom_50",
+     "pos": [
+      0.3,
+      0.3,
+      0.01
+     ]
+    },
+    {
+     "body": "window",
+     "geom": "//unnamed_geom_51",
+     "pos": [
+      0.516,
+      0.3,
+      0.202
+     ]
+    },
+    {
+     "body": "window",
+     "geom": "//unnamed_geom_52",
+     "pos": [
+      0.3,
+      0.3,
+      0.036
+     ]
+    },
+    {
+     "body": "window",
+     "geom": "//unnamed_geom_53",
+     "pos": [
+      0.3,
+      0.3,
+      0.368
+     ]
+    },
+    {
+     "body": "windowb_a",
+     "geom": "//unnamed_geom_54",
+     "pos": [
+      0.286,
+      0.272,
+      0.247
+     ]
+    },
+    {
+     "body": "windowb_a",
+     "geom": "//unnamed_geom_55",
+     "pos": [
+      0.286,
+      0.272,
+      0.157
+     ]
+    }
+   ],
+   "bounds": {
+    "_workspace_bounds": [
+     [
+      0.25,
+      -0.35,
+      0.02
+     ],
+     [
+      0.6,
+      0.35,
+      0.35
+     ]
+    ],
+    "_arm_sampling_bounds": [
+     [
+      0.25,
+      -0.2,
+      0.2
+     ],
+     [
+      0.6,
+      0.2,
+      0.35
+     ]
+    ],
+    "_object_sampling_bounds": [
+     [
+      0.3,
+      -0.07
+     ],
+     [
+      0.45,
+      0.18
+     ]
+    ],
+    "_target_sampling_bounds": [
+     [
+      0.3,
+      -0.07
+     ],
+     [
+      0.45,
+      0.18
+     ]
+    ]
+   },
+   "bounds_symmetric_in_y": {
+    "_workspace_bounds": true,
+    "_arm_sampling_bounds": true,
+    "_object_sampling_bounds": false,
+    "_target_sampling_bounds": false
+   }
+  },
+  "goals": [
+   {
+    "task": 1,
+    "name": "task1_open",
+    "goal": {
+     "block_xyzs": [
+      [
+       0.35,
+       0.05,
+       0.02
+      ]
+     ],
+     "button_states": [
+      1,
+      1
+     ],
+     "drawer_pos": -0.16,
+     "window_pos": 0.2
+    }
+   },
+   {
+    "task": 2,
+    "name": "task2_unlock_and_lock",
+    "goal": {
+     "block_xyzs": [
+      [
+       0.35,
+       -0.05,
+       0.02
+      ]
+     ],
+     "button_states": [
+      0,
+      0
+     ],
+     "drawer_pos": 0.0,
+     "window_pos": 0.0
+    }
+   },
+   {
+    "task": 3,
+    "name": "task3_rearrange_medium",
+    "goal": {
+     "block_xyzs": [
+      [
+       0.4,
+       0.15,
+       0.02
+      ]
+     ],
+     "button_states": [
+      1,
+      1
+     ],
+     "drawer_pos": -0.16,
+     "window_pos": 0.0
+    }
+   },
+   {
+    "task": 4,
+    "name": "task4_put_in_drawer",
+    "goal": {
+     "block_xyzs": [
+      [
+       0.33,
+       -0.356,
+       0.065986
+      ]
+     ],
+     "button_states": [
+      1,
+      0
+     ],
+     "drawer_pos": 0.0,
+     "window_pos": 0.0
+    }
+   },
+   {
+    "task": 5,
+    "name": "task5_rearrange_hard",
+    "goal": {
+     "block_xyzs": [
+      [
+       0.33,
+       -0.356,
+       0.065986
+      ]
+     ],
+     "button_states": [
+      0,
+      0
+     ],
+     "drawer_pos": 0.0,
+     "window_pos": 0.2
+    }
+   }
+  ]
+ },
+ "cube-double-play-singletask-task2-v0": {
+  "goals": [
+   {
+    "task": 1,
+    "name": "task1_single_pnp",
+    "goal_invariant": false,
+    "goal_invariant_up_to_cube_swap": false,
+    "init_invariant": false,
+    "goal": [
+     [
+      0.425,
+      0.0,
+      0.02
+     ],
+     [
+      0.425,
+      0.1,
+      0.02
+     ]
+    ]
+   },
+   {
+    "task": 2,
+    "name": "task2_double_pnp1",
+    "goal_invariant": false,
+    "goal_invariant_up_to_cube_swap": false,
+    "init_invariant": false,
+    "goal": [
+     [
+      0.35,
+      0.1,
+      0.02
+     ],
+     [
+      0.5,
+      0.1,
+      0.02
+     ]
+    ]
+   },
+   {
+    "task": 3,
+    "name": "task3_double_pnp2",
+    "goal_invariant": false,
+    "goal_invariant_up_to_cube_swap": true,
+    "init_invariant": true,
+    "goal": [
+     [
+      0.425,
+      -0.2,
+      0.02
+     ],
+     [
+      0.425,
+      0.2,
+      0.02
+     ]
+    ]
+   },
+   {
+    "task": 4,
+    "name": "task4_swap",
+    "goal_invariant": false,
+    "goal_invariant_up_to_cube_swap": true,
+    "init_invariant": false,
+    "goal": [
+     [
+      0.425,
+      0.1,
+      0.02
+     ],
+     [
+      0.425,
+      -0.1,
+      0.02
+     ]
+    ]
+   },
+   {
+    "task": 5,
+    "name": "task5_stack",
+    "goal_invariant": true,
+    "goal_invariant_up_to_cube_swap": true,
+    "init_invariant": false,
+    "goal": [
+     [
+      0.425,
+      0.0,
+      0.02
+     ],
+     [
+      0.425,
+      0.0,
+      0.06
+     ]
+    ]
+   }
+  ]
+ }
+}
