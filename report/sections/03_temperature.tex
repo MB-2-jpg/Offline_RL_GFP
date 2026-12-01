@@ -1,0 +1,39 @@
+\section{Study 1: a temperature that varies during training}
+\label{sec:temperature}
+
+\subsection{Schedules}
+\todo{Baseline $\eta^\star$ and the three time-dependent schedules, e.g.\ $5\eta^\star e^{-t/\tau}\,|\cos\omega t|$.}
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.8\linewidth]{temperature/2_schedules.png}
+  \caption{Temperature schedules compared on pen-human.}
+  \label{fig:schedules}
+\end{figure}
+
+\subsection{Setup}
+\todo{pen-human, $10^6$ steps, 2 seeds, last-evaluation score.}
+
+\subsection{Results}
+\todo{Baseline reproduces the paper; best schedule ahead on both seeds but within seed noise.}
+
+\begin{figure}[h]
+  \centering
+  \begin{subfigure}{0.48\linewidth}
+    \includegraphics[width=\linewidth]{temperature/3_final_scores.png}
+    \caption{Final scores.}
+  \end{subfigure}\hfill
+  \begin{subfigure}{0.48\linewidth}
+    \includegraphics[width=\linewidth]{temperature/4_paired_differences.png}
+    \caption{Per-seed differences vs.\ baseline.}
+  \end{subfigure}
+  \caption{Study 1 results.}
+  \label{fig:temp-results}
+\end{figure}
+
+% Other available figures: temperature/1_summary_table.png,
+% 5_late_average.png, 6_learning_curves.png, 7_filter_over_training.png,
+% 8_first_200k_steps.png
+
+\subsection{Discussion}
+\todo{}

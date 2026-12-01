@@ -1,0 +1,164 @@
+\documentclass[12pt]{extarticle}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage[a3paper,portrait,margin=14mm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17}
+\usepackage{enumitem}
+
+\graphicspath{{figures/}}
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{3pt}
+\setlist{leftmargin=1.1em,itemsep=2pt,topsep=2pt,parsep=0pt}
+
+\definecolor{inria}{HTML}{E63312}
+\definecolor{dgrey}{HTML}{3C3C3C}
+\definecolor{mgrey}{HTML}{8C8C8C}
+\definecolor{lgrey}{HTML}{C8C8C8}
+
+\color{dgrey}
+
+\newcommand{\posterauthors}{Author 1 \quad Author 2}
+
+\newcommand{\head}[1]{\par\vspace{4mm}{\color{inria}\Large\bfseries #1}\par\vspace{0.6mm}{\color{lgrey}\hrule height 0.6pt}\vspace{2mm}}
+\newcommand{\hi}[1]{\textcolor{inria}{\bfseries #1}}
+
+\pgfplotsset{profile/.style={width=\linewidth,height=7.2cm,xmin=0,xmax=100,ymin=0,ymax=1,
+  xlabel={score threshold $\tau$},ylabel={fraction of runs $>\tau$},
+  xtick={0,50,100},ytick={0,0.5,1},
+  axis line style={mgrey},tick style={mgrey},
+  tick label style={font=\scriptsize},label style={font=\small},
+  legend style={font=\scriptsize,at={(0.98,0.98)},anchor=north east,draw=none,fill=none},
+  legend cell align=left}}
+
+\begin{document}
+
+\begin{minipage}[t]{0.47\linewidth}\vspace{0pt}
+{\color{inria}\fontsize{34}{39}\selectfont\bfseries Guided Flow Policy}\\[2mm]
+{\fontsize{17}{21}\selectfont Learning from High-Value Actions\\ in Offline Reinforcement Learning}\\[3mm]
+{\large \posterauthors}\\[1mm]
+{\color{mgrey} MVA Robotics \quad\textbar\quad paper: Nguimatsia Tiofack et al., ICLR 2026}
+
+\vspace{3mm}
+{\color{inria}\hrule height 2pt}
+
+\head{The problem}
+In offline RL the policy learns from a fixed dataset, with no interaction. The critic $Q$ overestimates actions it has never seen, so standard methods keep the actor close to the data:
+\[
+\mathcal{L}^A=\mathbb{E}\big[-Q(s,a_\theta)+\alpha\|a_\theta-a\|^2\big]
+\]
+But this imitates \hi{every} dataset action, including the bad ones.
+
+\head{The idea}
+Imitate only the \hi{good} actions. Three networks are trained jointly:
+\begin{itemize}
+\item \textbf{Critic} $Q_\phi$, Bellman loss.
+\item \textbf{Actor} $\pi_\theta$, one step: maximise $Q$, stay near the flow.
+\item \textbf{Flow policy} $\pi_\omega$: flow matching weighted by $g_\eta$.
+\end{itemize}
+\[
+\mathcal{L}^{\mathrm{VaBC}}=\mathbb{E}\big[\,g_\eta(s,a)\,\|v_\omega(t,s,a_t)-(a-\epsilon)\|^2\big]
+\]
+\[
+g_\eta(s,a)=\sigma\Big(\tfrac{\lambda}{\eta}\big[Q(s,a)-Q(s,a_\theta)\big]\Big)
+\]
+A dataset action is cloned more when it beats the actor's proposal. The temperature $\eta$ sets how hard this filter is, and the paper fixes it per task.
+
+\head{Limitations}
+\begin{itemize}
+\item Everything relies on the critic.
+\item $\eta$ is fixed for the whole run. \hi{$\to$ A}
+\item The flow policy alone stays weaker than the actor. Is it averaging good actions? \hi{$\to$ B}
+\end{itemize}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\linewidth}\vspace{0pt}
+\includegraphics[width=\linewidth]{figure-gfp-overview.png}\\[1mm]
+{\small\color{mgrey} The architecture: a critic, a one-step actor and a flow policy, trained together. Figure from the paper.}
+
+\head{Results}
+Both plots are performance profiles on the 65 OGBench tasks where every method was evaluated (8 seeds each, the authors' published runs): for each threshold $\tau$, the share of runs scoring above it. A higher curve is better.
+
+\begin{minipage}[t]{0.49\linewidth}
+\begin{tikzpicture}
+\begin{axis}[profile,title={\small Final policies}]
+\addplot[lgrey,very thick] table[x=tau,y=frac]{data/profile_rebrac.dat};
+\addlegendentry{ReBRAC}
+\addplot[mgrey,very thick] table[x=tau,y=frac]{data/profile_fql-actor.dat};
+\addlegendentry{FQL}
+\addplot[inria,very thick] table[x=tau,y=frac]{data/profile_gfp-actor.dat};
+\addlegendentry{GFP}
+\end{axis}
+\end{tikzpicture}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\linewidth}
+\begin{tikzpicture}
+\begin{axis}[profile,title={\small Flow policy alone},ylabel={}]
+\addplot[mgrey,very thick] table[x=tau,y=frac]{data/profile_fql-bc.dat};
+\addlegendentry{plain cloning (FQL)}
+\addplot[inria,very thick] table[x=tau,y=frac]{data/profile_gfp-vabc.dat};
+\addlegendentry{value-aware (GFP)}
+\end{axis}
+\end{tikzpicture}
+\end{minipage}
+
+\textbf{Left:} GFP is above both baselines at every threshold (mean 52.0 vs 43.8 for FQL and 43.4 for ReBRAC).
+\textbf{Right:} the same flow network, trained by plain cloning, almost never succeeds (mean 2.2). With the value-aware weights it reaches 37.3: \hi{the weighting alone turns imitation into a usable policy.}
+\end{minipage}
+
+\vfill
+
+{\color{inria}\hrule height 2pt}
+\vspace{2mm}
+{\color{inria}\fontsize{22}{26}\selectfont\bfseries Our extension}\quad{\large\color{mgrey} the authors' code, trained from scratch; one ingredient changes}
+
+\begin{minipage}[t]{0.48\linewidth}\vspace{0pt}
+\head{A. A temperature that changes during training}
+Weak filtering while $Q$ is still unreliable, strong filtering at the end. \texttt{pen-human}, $10^6$ steps, 2 seeds.
+
+\vspace{1mm}
+\begin{minipage}[c]{0.50\linewidth}
+\includegraphics[width=\linewidth,trim=0 0 372 27,clip]{2_schedules.png}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.47\linewidth}\small
+\begin{tabular}{@{}lcc@{}}
+\toprule
+$\eta(t)$ & actor & flow\\
+\midrule
+constant $\eta^\star$ & 45.9 & 53.6\\
+\hi{(a)} $5\eta^\star e^{-t/\tau}|\cos\omega t|$ & \hi{49.2} & \hi{57.7}\\
+(b) $5\eta^\star e^{-t/\tau}$ & 47.7 & 50.1\\
+(c) log decay & 40.7 & 55.1\\
+\bottomrule
+\end{tabular}
+\end{minipage}
+
+\vspace{2mm}
+(a) wins on both seeds, but by less than the seed noise ($\approx 6$). \hi{Promising, not yet significant.}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.48\linewidth}\vspace{0pt}
+\head{B. Flow matching in a latent action space}
+Flow matching can average two good actions into a bad one. A latent space with convex support avoids this on toy data:
+
+\vspace{1mm}
+\includegraphics[width=\linewidth,trim=0 0 0 252,clip]{toy_convex_hull.png}
+
+\vspace{1mm}
+On \texttt{cube-double-play} it did \hi{not} help (2.7\% vs 1.0\%). The flow policy drops a mode rather than averaging, and the critic barely separates good from bad actions.
+\end{minipage}
+
+\vfill
+
+{\color{lgrey}\hrule height 0.6pt}
+\vspace{2mm}
+{\large\bfseries Take-home.} Value-aware cloning works, and $\eta$ is a real lever, but GFP stands or falls with the critic.\\[1mm]
+{\footnotesize\color{mgrey} Nguimatsia Tiofack et al., ICLR 2026 \quad Park et al., Flow Q-Learning, 2025 \quad Fujimoto \& Gu, TD3+BC, 2021 \quad Lipman et al., Flow Matching, 2022}
+
+\end{document}

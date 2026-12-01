@@ -1,0 +1,31 @@
+\section{Study 2: flow matching in a latent action space}
+\label{sec:latent}
+
+\subsection{Motivation}
+\todo{VaBC may average two good actions; a latent space with a good/bad two-Gaussian prior and convex support.}
+
+\subsection{Method}
+\todo{VAE, latent prior, latent $\pi_\omega$ guiding the authors' actor (fair test).}
+
+\subsection{Results}
+\todo{Negative result.}
+
+\begin{figure}[h]
+  \centering
+  \begin{subfigure}{0.48\linewidth}
+    \includegraphics[width=\linewidth]{latent/6_scores.png}
+    \caption{Scores vs.\ the authors.}
+  \end{subfigure}\hfill
+  \begin{subfigure}{0.48\linewidth}
+    \includegraphics[width=\linewidth]{latent/8_samples_at_bimodal_states.png}
+    \caption{Samples at bimodal states.}
+  \end{subfigure}
+  \caption{Study 2 results.}
+  \label{fig:latent-results}
+\end{figure}
+
+% Other available figures: latent/1_summary.png, 2_pretraining.png,
+% 3_filter.png, 4_bimodal_states.png, 5_vae_tests.png, 7_off_support.png
+
+\subsection{Why it failed}
+\todo{Summarise latent\_flow\_matching/WHY\_IT\_FAILED.md: the bottleneck was not averaging; the critic's labels carry almost no signal.}
