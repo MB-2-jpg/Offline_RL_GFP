@@ -1,0 +1,163 @@
+\documentclass[17pt]{extarticle}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage[a1paper,portrait,margin=20mm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+
+\graphicspath{{figures/}}
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+
+\definecolor{inria}{HTML}{E63312}
+\definecolor{dgrey}{HTML}{3C3C3C}
+\definecolor{mgrey}{HTML}{8C8C8C}
+\definecolor{lgrey}{HTML}{C8C8C8}
+
+\color{dgrey}
+
+\newcommand{\posterauthors}{Mohamed Boudouh \quad Oualid Chabane}
+
+\newcommand{\head}[1]{\par\vspace{3mm}{\color{inria}\fontsize{32}{38}\selectfont\bfseries #1}\par\vspace{1.5mm}{\color{lgrey}\hrule height 1.2pt}\vspace{3mm}}
+\newcommand{\hi}[1]{\textcolor{inria}{\bfseries #1}}
+\newcommand{\step}[1]{{\color{inria}\bfseries #1}}
+\newcommand{\figcap}[1]{{\small\color{mgrey} #1}}
+
+\begin{document}
+
+\begin{minipage}[t]{0.565\linewidth}\vspace{0pt}
+{\color{inria}\fontsize{100}{108}\selectfont\bfseries Guided Flow Policy}\\[4mm]
+{\fontsize{31}{38}\selectfont Learning from High-Value Actions in Offline Reinforcement Learning}\\[5mm]
+{\fontsize{30}{36}\selectfont \posterauthors}\\[2mm]
+{\Large\color{mgrey} MVA Robotics \quad\textbar\quad paper: Nguimatsia Tiofack et al., ICLR 2026}
+
+\vspace{4mm}
+{\color{inria}\hrule height 4pt}
+\head{The problem}
+Offline RL learns a policy from a fixed dataset $\mathcal{D}=\{(s,a,r,s')\}$, with no interaction. The critic estimates
+\[
+Q^\pi(s,a)=\mathbb{E}\Big[\sum_{t\ge 0}\gamma^t r(s_t,a_t)\;\Big|\;s_0=s,\ a_0=a\Big],
+\]
+with $s_t\sim p(\cdot\mid s_{t-1},a_{t-1})$ and $a_t\sim\pi(\cdot\mid s_t)$ for $t\ge1$, and is trained on the Bellman equation
+\[
+Q^\pi(s,a)=r(s,a)+\gamma\,\mathbb{E}_{s'\sim p(\cdot\mid s,a)}\,\mathbb{E}_{a'\sim\pi(\cdot\mid s')}\big[Q^\pi(s',a')\big].
+\]
+$s'$ comes from the dataset, but $a'$ comes from the actor and may never appear in the data, where $Q$ is overestimated (\hi{extrapolation error}). Standard methods keep the actor close to the data, $\mathcal{L}^A=\mathbb{E}\big[-Q(s,a_\theta)+\alpha\|a_\theta-a\|^2\big]$, but this imitates \hi{every} dataset action, including the bad ones.
+
+\head{The idea}
+Imitate only the \hi{good} actions. A flow policy $\pi_\omega$ clones the dataset, but each action is weighted by how it compares with the actor's own proposal $a_\theta$:
+\[
+g_\eta(s,a)=\sigma\Big(\tfrac{\lambda}{\eta}\big[Q(s,a)-Q(s,a_\theta)\big]\Big)\in(0,1).
+\]
+The one-step actor $\pi_\theta$ maximises $Q$ while staying close to this flow. Each policy guides the other. The temperature $\eta$ sets how hard the filter is; the paper fixes it per task.
+\head{How the flow acts}
+A velocity field $v_\omega$ carries noise to an action by an ODE, integrated from $t=0$ to $1$ with $M$ Euler steps $a\leftarrow a+\tfrac1M v_\omega$:
+\[
+\tfrac{da_t}{dt}=v_\omega(t,s,a_t),\qquad a_0\sim\mathcal{N}(0,I).
+\]
+\centerline{\includegraphics[width=\linewidth]{flow_field_a1.png}}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.41\linewidth}\vspace{0pt}
+\centerline{\includegraphics[width=0.9\linewidth]{figure-gfp-overview.png}}\vspace{1mm}
+\figcap{The GFP architecture (paper, Fig.\ 1).}
+
+\head{The algorithm}
+Repeat for each batch $(s,a,r,s')$ drawn from $\mathcal{D}$:
+
+\vspace{2mm}
+\step{1. Critic.} Next action from the actor, $a'=\mu_\theta(s',z')$; minimise\par\centerline{$\big(Q_\phi(s,a)-r-\gamma\,Q_{\bar\phi}(s',a')\big)^2$}
+
+\step{2. Actor.} Same noise $z$: actor action $a_\theta=\mu_\theta(s,z)$, flow action $a_\omega$ ($M$ Euler steps); minimise the first line below. The flow weight $g$ (last line) uses the \hi{same $\lambda$}:\par\vspace{1mm}
+\centerline{$\renewcommand{\arraystretch}{1.1}\begin{array}{r@{}c@{}l}
+-\,&{\color{inria}\lambda}&\,Q_\phi(s,a_\theta)+\alpha\,\|a_\theta-a_\omega\|^2\\
+&{\color{inria}\Big\Updownarrow}&\ \ {\color{inria}\text{same }\lambda=1/\mathrm{mean}\,|Q_\phi(s,a_\theta)|}\\
+g=\sigma\big(&{\color{inria}\lambda}&\,[Q_\phi(s,a)-Q_\phi(s,a_\theta)]/\eta\big)
+\end{array}$}
+
+\step{3. Flow.} Weight the dataset action by this $g$; with $a_t=(1-t)\epsilon+ta$, minimise\par\centerline{$g\,\|v_\omega(t,s,a_t)-(a-\epsilon)\|^2$}
+
+At test time only the \hi{one-step actor} runs: no ODE to integrate.
+\head{Where GFP sits among existing methods}
+\includegraphics[width=\linewidth]{paper_fig5.png}\\[1mm]
+\includegraphics[width=\linewidth]{fig5_strip.png}\\[1mm]
+{\small Below each method: what it does at one state $s$ (grey curve: $Q(s,\cdot)$, dots: dataset actions). ${\color{inria}\star}$: diffusion or flow model. {\color{mgrey}(Paper, Fig.\ 5.)}}
+\end{minipage}
+
+\vfill
+
+\head{Results}
+\begin{minipage}[t]{0.78\linewidth}\vspace{0pt}
+\includegraphics[width=\linewidth]{paper_fig3.png}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.205\linewidth}\vspace{0pt}
+{\small Performance profiles on OGBench: the share of runs scoring above each threshold $\tau$; higher is better.
+\textbf{(a)} 50 tasks, 10 prior methods. \textbf{(b)} 105 tasks, baselines re-tuned. \textbf{(c)} 30 noisy and explore tasks, where GFP's lead is largest. {\color{mgrey} Paper, Fig.\ 3.}\par}
+
+\textbf{Limitations.} Everything relies on the critic. $\eta$ is fixed for the whole run \hi{$\to$ A}. The flow policy alone stays weaker than the actor: is it averaging good actions? \hi{$\to$ B} $g_\eta$ uses one noisy actor sample. \hi{$\to$ C}
+\end{minipage}
+
+\vfill
+
+\vspace{4mm}
+{\color{inria}\hrule height 4pt}
+\vspace{4mm}
+{\color{inria}\fontsize{54}{62}\selectfont\bfseries Our experiments}
+
+\begin{minipage}[t]{0.44\linewidth}\vspace{0pt}
+\head{A. A temperature that changes during training}
+Moving $\eta$ around the authors' $\eta^\star$ on \texttt{pen-human}, $10^6$ steps, \textbf{8 seeds per schedule}.
+
+\vspace{2mm}
+\begin{minipage}[c]{0.67\linewidth}
+\includegraphics[width=\linewidth]{etas(t).png}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.31\linewidth}
+\setlength{\tabcolsep}{2pt}\renewcommand{\arraystretch}{1.2}%
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lcc@{}}
+\toprule
+$\eta(t)$ & actor & flow\\
+\midrule
+constant & 48.8 & 59.3\\
+oscillating & 48.5 & 57.9\\
+decaying & 47.6 & 59.4\\
+\bottomrule
+\end{tabular*}
+\end{minipage}
+
+\vspace{2mm}
+The intuition behind the oscillating regime is that its two extremes have local advantages: oscillating offers strong filtering while staying far from ``over-cloning'' one zone of the action space. Making filtering stronger in later iterations reflects a better trust in $Q$ after the first updates.
+\end{minipage}\hfill
+\begin{minipage}[t]{0.53\linewidth}\vspace{0pt}
+\head{B. Latent distillation}
+In some \textbf{high-dimensional datasets with complicated distributions}, VaBC can \textbf{outperform} the actor. If the dataset has a complicated structure, the actor can find it hard to stay near the distribution of VaBC. We propose a \textbf{progressive distillation in $K$ lower-dimensional and more structured latent spaces}.
+
+\vspace{3mm}
+\centerline{\includegraphics[width=\linewidth]{latent_distillation_schema.png}}
+\end{minipage}
+
+\vfill
+
+\head{C. Averaging the baseline of the weight $g_\eta$}
+\begin{minipage}[t]{0.33\linewidth}\vspace{0pt}
+$g_\eta$ compares the dataset action with \textbf{one} noisy actor sample, $Q(s,\mu_\theta(s,z))$. We average this baseline over $K$ noises, $\bar Q_K(s)=\frac1K\sum_k Q(s,\mu_\theta(s,z_k))$ (stop-grad); $K{=}1$ is GFP.
+Tested on OGBench \texttt{cube-double-noisy}, task 2: a robot arm moves two cubes, learning from 1M \hi{noisy} transitions. Authors' hyperparameters, $1.5{\cdot}10^5$ steps, \textbf{6 seeds}, 20 episodes per evaluation.
+\end{minipage}\hfill
+\begin{minipage}[t]{0.30\linewidth}\vspace{0pt}
+\includegraphics[width=\linewidth]{k_baseline_a1.png}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.33\linewidth}\vspace{0pt}
+\textbf{Why so large?} Success jumps from ${\sim}0$ to ${\sim}85\%$ near 100k to 150k steps, so a ${\sim}15$k step head start is worth $+35$. Paired gain $+34.6$, 95\% CI $[16,53]$, \hi{6/6 seeds}: $K{=}2$ \hi{learns faster}.
+
+{\small\textbf{Bug fix.} We corrected the bug reported in the paper: the flow in $y_{\mathrm{VaBC}}$ now gets $s'$, not $s$:\\
+$y_{\mathrm{VaBC}}=r+\tfrac{\gamma}{2}\big[Q_{\bar\phi}(s',\mu_\theta(s',z'))+Q_{\bar\phi}(s',\pi_\omega(s',z'))\big]$\\
+\texttt{cube-double-play} task 2 (1 seed, $5{\cdot}10^5$ steps): actor $20.1\to22.8$, flow $0.7\to2.7$.\par}
+\end{minipage}
+
+\typeout{END=\the\pagetotal\space GOAL=\the\pagegoal}
+\end{document}

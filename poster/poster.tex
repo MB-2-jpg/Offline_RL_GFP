@@ -4,7 +4,7 @@
 \usepackage[T1]{fontenc}
 \usepackage{lmodern}
 \renewcommand{\familydefault}{\sfdefault}
-\usepackage[a3paper,portrait,margin=13mm]{geometry}
+\usepackage[a3paper,portrait,margin=10mm]{geometry}
 \usepackage{amsmath,amssymb}
 \usepackage{graphicx}
 \usepackage{booktabs}
@@ -53,7 +53,7 @@ Q^\pi(s,a)=r(s,a)+\gamma\,\mathbb{E}_{s'\sim p(\cdot\mid s,a)}\,\mathbb{E}_{a'\s
 $s'$ comes from the dataset, but $a'$ comes from the actor and may never appear in the data, where $Q$ is overestimated (\hi{extrapolation error}). Standard methods keep the actor close to the data, $\mathcal{L}^A=\mathbb{E}\big[-Q(s,a_\theta)+\alpha\|a_\theta-a\|^2\big]$, but this imitates \hi{every} dataset action, including the bad ones.
 \end{minipage}\hfill
 \begin{minipage}[t]{0.49\linewidth}\vspace{0pt}
-\includegraphics[width=\linewidth]{figure-gfp-overview.png}\\[0.5mm]
+\centerline{\includegraphics[width=0.78\linewidth]{figure-gfp-overview.png}}\vspace{0.5mm}
 {\small\color{mgrey} The GFP architecture (paper, Fig.\ 1).}
 
 \head{Where GFP sits among existing methods}
@@ -71,6 +71,17 @@ Imitate only the \hi{good} actions. A flow policy $\pi_\omega$ clones the datase
 g_\eta(s,a)=\sigma\Big(\tfrac{\lambda}{\eta}\big[Q(s,a)-Q(s,a_\theta)\big]\Big)\in(0,1).
 \]
 The one-step actor $\pi_\theta$ maximises $Q$ while staying close to this flow. Each policy guides the other. The temperature $\eta$ sets how hard the filter is; the paper fixes it per task.
+
+\begin{minipage}[c]{0.45\linewidth}\small
+\textbf{How the flow acts.} A velocity field $v_\omega$ carries noise to an action (ODE):
+\[
+\tfrac{da_t}{dt}=v_\omega(t,s,a_t),\quad a_0\sim\mathcal{N}(0,I),
+\]
+$t$ from 0 to 1, $M$ Euler steps \mbox{$a\leftarrow a+\tfrac1M v_\omega$}.
+\end{minipage}\hfill
+\begin{minipage}[c]{0.54\linewidth}
+\includegraphics[width=\linewidth]{flow_field.png}
+\end{minipage}
 
 \end{minipage}\hfill
 \begin{minipage}[t]{0.49\linewidth}\vspace{0pt}
@@ -91,63 +102,75 @@ At test time only the \hi{one-step actor} runs: no ODE to integrate.
 {\color{lgrey}\hrule height 0.6pt}
 
 \head{Results}
-\begin{minipage}[t]{0.64\linewidth}\vspace{0pt}
+\begin{minipage}[t]{0.60\linewidth}\vspace{0pt}
 \includegraphics[width=\linewidth]{paper_fig3.png}
 \end{minipage}\hfill
-\begin{minipage}[t]{0.34\linewidth}\vspace{0pt}\small
+\begin{minipage}[t]{0.38\linewidth}\vspace{0pt}\small
 Performance profiles on OGBench: the share of runs scoring above each threshold $\tau$; higher is better.
 \textbf{(a)} 50 tasks, 10 prior methods. \textbf{(b)} 105 tasks, baselines re-tuned. \textbf{(c)} 30 noisy and explore tasks, where GFP's lead is largest. {\color{mgrey} Paper, Fig.\ 3.}
 
-\normalsize\textbf{Limitations.} Everything relies on the critic. $\eta$ is fixed for the whole run \hi{$\to$ A}. The flow policy alone stays weaker than the actor: is it averaging good actions? \hi{$\to$ B}
+\normalsize\textbf{Limitations.} Everything relies on the critic. $\eta$ is fixed for the whole run \hi{$\to$ A}. The flow policy alone stays weaker than the actor: is it averaging good actions? \hi{$\to$ B} $g_\eta$ uses one noisy actor sample. \hi{$\to$ C}
 \end{minipage}
 
 
-\vspace{8mm}
+\vspace{2mm}
 
 {\color{inria}\hrule height 2pt}
-\vspace{2mm}
-{\color{inria}\fontsize{22}{26}\selectfont\bfseries Our extension}\quad{\large\color{mgrey} the authors' code, trained from scratch; one ingredient changes}
+\vspace{1mm}
+{\color{inria}\fontsize{22}{26}\selectfont\bfseries Our experiments}\quad{\large\color{mgrey}}
 
 \begin{minipage}[t]{0.48\linewidth}\vspace{0pt}
-\head{A. A temperature that changes during training}
-\large Weak filtering while $Q$ is still unreliable, strong filtering at the end. \texttt{pen-human}, $10^6$ steps, 2 seeds.
+\head{ A temperature that changes during training}
+\large Moving $\eta$ around the authors' $\eta^\star$  \texttt{pen-human}, $10^6$ steps,\textbf{ 8 seeds per schedule.}
 
 \vspace{1mm}
-\begin{minipage}[c]{0.52\linewidth}
-\includegraphics[width=\linewidth,height=5.2cm,trim=0 0 372 27,clip]{2_schedules.png}
+\begin{minipage}[c]{0.55\linewidth}
+\includegraphics[width=\linewidth]{etas(t).png}
 \end{minipage}\hfill
-\begin{minipage}[c]{0.46\linewidth}\normalsize
-\begin{tabular}{@{}lcc@{}}
+\begin{minipage}[c]{0.43\linewidth}\large
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lcc@{}}
 \toprule
 $\eta(t)$ & actor & flow\\
 \midrule
-constant $\eta^\star$ & 45.9 & 53.6\\
-\hi{(a)} $5\eta^\star e^{-t/\tau}|\cos\omega t|$ & \hi{49.2} & \hi{57.7}\\
-(b) $5\eta^\star e^{-t/\tau}$ & 47.7 & 50.1\\
-(c) log decay & 40.7 & 55.1\\
+constant & 48.8 & 59.3\\
+oscillating & 48.5 & 57.9\\
+decaying & 47.6 & 59.4\\
 \bottomrule
-\end{tabular}
-\end{minipage}
+\end{tabular*}
 
-\vspace{2mm}
-(a) wins on both seeds, but by less than the seed noise ($\approx 6$). \hi{Promising, not yet significant.}
+\end{minipage}
+The intuition which motivated the oscillating regime is that its two extremes have local advantages , oscillating offers strong filetring while staying far from "over"cloning one zone of the actions space.  Making filetring stronger in latest iterations reflects a better thrust of $Q$ after the first updates.
 \end{minipage}\hfill
 \begin{minipage}[t]{0.48\linewidth}\vspace{0pt}
-\head{B. Flow matching in a latent action space}
-\large Flow matching can average two good actions into a bad one. A latent space with convex support avoids this on toy data:
+\head{Latent Distillation}
+\large In some \textbf{High dimentional datsets with complicated distributions} Vabc can \textbf{overperform} the actor . If the dataset has a complicated structure , the actor can find it hard to stay near the distribution of VABC . We propose a \textbf{Progressive distillation in $K$  Lower dimentional and more structured latent spaces}
 
 \vspace{1mm}
-\includegraphics[width=\linewidth,trim=0 0 0 252,clip]{toy_convex_hull.png}
+\includegraphics[width=\linewidth]{latent_distillation_schema.png}
 
-\vspace{1mm}
-On \texttt{cube-double-play} it did \hi{not} help (2.7\% vs 1.0\%). The flow policy drops a mode rather than averaging, and the critic barely separates good from bad actions.
+
+\end{minipage}
+
+\head{C. Averaging the baseline of the weight $g_\eta$}
+\begin{minipage}[t]{0.37\linewidth}\vspace{0pt}\small
+$g_\eta$ compares the dataset action with \textbf{one} noisy actor sample, $Q(s,\mu_\theta(s,z))$. We average this baseline over $K$ noises, $\bar Q_K(s)=\frac1K\sum_k Q(s,\mu_\theta(s,z_k))$ (stop-grad); $K{=}1$ is GFP.
+Tested on OGBench \texttt{cube-double-noisy}, task 2: a robot arm moves two cubes, learning from 1M \hi{noisy} transitions. Authors' hyperparameters, $1.5{\cdot}10^5$ steps, \textbf{6 seeds}, 20 episodes per evaluation.
+\end{minipage}\hfill
+\begin{minipage}[t]{0.255\linewidth}\vspace{0pt}
+\includegraphics[width=\linewidth]{k_baseline.png}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.345\linewidth}\vspace{0pt}\small
+\textbf{Why so large?} Success jumps from ${\sim}0$ to ${\sim}85\%$ near 100k to 150k steps, so a ${\sim}15$k step head start is worth $+35$. Paired gain $+34.6$, 95\% CI $[16,53]$, \hi{6/6 seeds}: $K{=}2$ \hi{learns faster}.
+
+\textbf{Bug fix.} We corrected the bug reported in the paper: the flow in $y_{\mathrm{VaBC}}$ now gets $s'$, not $s$:\\
+{\footnotesize$y_{\mathrm{VaBC}}=r+\tfrac{\gamma}{2}\big[Q_{\bar\phi}(s',\mu_\theta(s',z'))+Q_{\bar\phi}(s',\pi_\omega(s',z'))\big]$}\\
+\texttt{cube-double-play} task 2 (1 seed, $5{\cdot}10^5$ steps): actor $20.1\to22.8$, flow $0.7\to2.7$.
 \end{minipage}
 
 \vfill
 
-{\color{lgrey}\hrule height 0.6pt}
-\vspace{2mm}
-{\large\bfseries Take-home.} Value-aware cloning works, and $\eta$ is a real lever, but GFP stands or falls with the critic.\\[1mm]
-{\footnotesize\color{mgrey} Nguimatsia Tiofack et al., ICLR 2026 \quad Park et al., Flow Q-Learning, 2025 \quad Fujimoto \& Gu, TD3+BC, 2021 \quad Lipman et al., Flow Matching, 2022}
+
 
 \end{document}

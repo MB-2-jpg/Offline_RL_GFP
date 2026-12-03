@@ -9,3 +9,16 @@ output/cache/
 # full configuration of every result, so figures can be rebuilt without a GPU.
 # pretrained agents bundled into the zip (60 MB each); not committed
 output/pretrained/
+# resumable training state of unfinished runs (about 60 MB each); log.json holds the results
+output/**/checkpoint.msgpack
+output/**/checkpoint.json
+# tool caches and local agent state
+.pytest_cache/
+.claude/
+# LaTeX build intermediates
+*.aux
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.toc
+poster/build/*.log
