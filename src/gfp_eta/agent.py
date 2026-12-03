@@ -51,7 +51,7 @@ class EtaGFPAgent(GFPAgent):
     # ------------------------------------------------------------------
     # the guidance weight
     # ------------------------------------------------------------------
-    def compute_guidance(self, batch, actor_acts, vabc_acts, lam, eta):
+    def compute_guidance(self, batch, actor_acts, vabc_acts, lam, eta, baseline_acts=None):
         """Paper Eq. 10, with `eta` traced instead of read from the config.
 
         The weight itself is computed with the authors' expression, unchanged,
@@ -60,9 +60,23 @@ class EtaGFPAgent(GFPAgent):
         """
         obs = batch["observations"]
 
-        q_ref = self.value_with_all_options(
-            self.config["guidance_agg"], obs, actor_acts, vabc_acts
-        )
+        if baseline_acts is None:
+            q_ref = self.value_with_all_options(
+                self.config["guidance_agg"], obs, actor_acts, vabc_acts
+            )
+        else:
+            q_actor = jnp.mean(jax.vmap(lambda a: self.critic_eval(obs, a))(baseline_acts), axis=0)
+            agg = self.config["guidance_agg"]
+            if agg == "actor":
+                q_ref = q_actor
+            else:
+                q_vabc = self.critic_eval(obs, vabc_acts)
+                q_ref = dict(
+                    vabc=q_vabc,
+                    min=jnp.minimum(q_actor, q_vabc),
+                    max=jnp.maximum(q_actor, q_vabc),
+                    mean=(q_actor + q_vabc) / 2,
+                )[agg]
         q_data = self.critic_eval(obs, batch["actions"])
         scale = lam / eta
 
@@ -88,6 +102,7 @@ class EtaGFPAgent(GFPAgent):
                 "scaled_q_data": scl_q_data.mean(),
                 "scaled_q_ref": scl_q_ref.mean(),
                 "guidance": guidance.mean(),
+                "guidance_std": guidance.std(),
                 # the authors' threshold diagnostics (their Fig. 4b/4d)
                 "guidance_above_01": jnp.mean(guidance > 0.01),
                 "guidance_above_10": jnp.mean(guidance > 0.1),
@@ -158,12 +173,26 @@ class EtaGFPAgent(GFPAgent):
         else:
             # eta may additionally be modulated along the flow time t.
             eta_eff = eta * eta_mod.flow_time_scale(cfg, t)[:, 0]
+            n_base = self.config.get("baseline_samples", 1)
+            baseline_acts = None
+            if n_base > 1:
+                obs = batch["observations"]
+                extra = jax.random.normal(
+                    jax.random.fold_in(rng, 1), (n_base - 1, batch_size, action_dim)
+                )
+                more = jax.vmap(
+                    lambda z: jnp.clip(self.network.select("actor")(obs, z), -1, 1)
+                )(extra)
+                baseline_acts = jax.lax.stop_gradient(
+                    jnp.concatenate([actor_acts[None], more], axis=0)
+                )
             guidance, g_info, stats = self.compute_guidance(
                 batch,
                 jax.lax.stop_gradient(actor_acts),
                 target_vabc_acts,
                 lam,
                 eta_eff,
+                baseline_acts,
             )
             VaBC_loss = jnp.mean(guidance * flow_error)
 

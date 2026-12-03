@@ -1,0 +1,41 @@
+/home/bagga/Desktop/MVA courses/robotics/Offline_RL_GFP/.venv/lib/python3.12/site-packages/gymnasium/spaces/box.py:297: UserWarning: [33mWARN: Box low's precision lowered by casting to float32, current low.dtype=float64[0m
+  gym.logger.warn(
+/home/bagga/Desktop/MVA courses/robotics/Offline_RL_GFP/.venv/lib/python3.12/site-packages/gymnasium/spaces/box.py:364: UserWarning: [33mWARN: Box high's precision lowered by casting to float32, current high.dtype=float64[0m
+  gym.logger.warn(
+[run ] cube-double-noisy-singletask-task2-v0__paper__const_eta0.0001__K2__seed0
+    1,000,000 transitions, obs 37, act 5, alpha 0.1, batch 256, 150,000 steps, eta mode constant
+    step     5000/150000  eta=1.000e-04  g=0.295  sharp=0.879  ess=0.345  q=-46.7  [25 st/s, 96.6 min left]
+    step    10000/150000  eta=1.000e-04  g=0.289  sharp=0.838  ess=0.357  q=-80.0  [43 st/s, 54.9 min left]
+    step    15000/150000  eta=1.000e-04  g=0.364  sharp=0.882  ess=0.409  q=-104.0  [55 st/s, 40.6 min left]
+    step    20000/150000  eta=1.000e-04  g=0.242  sharp=0.922  ess=0.273  q=-120.3  [65 st/s, 33.1 min left]
+    step    25000/150000  eta=1.000e-04  g=0.247  sharp=0.925  ess=0.277  q=-132.3  [73 st/s, 28.4 min left]
+    step    30000/150000  eta=1.000e-04  g=0.281  sharp=0.909  ess=0.317  q=-141.0  [80 st/s, 25.1 min left]
+    step    35000/150000  eta=1.000e-04  g=0.203  sharp=0.962  ess=0.218  q=-139.2  [85 st/s, 22.5 min left]
+    step    40000/150000  eta=1.000e-04  g=0.176  sharp=0.975  ess=0.184  q=-128.3  [90 st/s, 20.4 min left]
+    step    45000/150000  eta=1.000e-04  g=0.195  sharp=0.978  ess=0.203  q=-119.8  [94 st/s, 18.7 min left]
+    step    50000/150000  eta=1.000e-04  g=0.201  sharp=0.984  ess=0.207  q=-116.9  [97 st/s, 17.2 min left]
+    step    55000/150000  eta=1.000e-04  g=0.169  sharp=0.979  ess=0.176  q=-113.6  [100 st/s, 15.8 min left]
+    step    60000/150000  eta=1.000e-04  g=0.194  sharp=0.979  ess=0.203  q=-112.7  [103 st/s, 14.6 min left]
+    step    65000/150000  eta=1.000e-04  g=0.140  sharp=0.987  ess=0.145  q=-109.1  [105 st/s, 13.5 min left]
+    step    70000/150000  eta=1.000e-04  g=0.115  sharp=0.994  ess=0.118  q=-104.4  [107 st/s, 12.5 min left]
+    step    75000/150000  eta=1.000e-04  g=0.151  sharp=0.984  ess=0.157  q=-100.1  [109 st/s, 11.5 min left]
+    step    80000/150000  eta=1.000e-04  g=0.128  sharp=0.978  ess=0.135  q=-100.1  [111 st/s, 10.6 min left]
+    step    85000/150000  eta=1.000e-04  g=0.190  sharp=0.991  ess=0.194  q=-100.4  [112 st/s, 9.7 min left]
+    step    90000/150000  eta=1.000e-04  g=0.124  sharp=0.985  ess=0.130  q=-97.7  [113 st/s, 8.8 min left]
+    step    95000/150000  eta=1.000e-04  g=0.150  sharp=0.986  ess=0.154  q=-100.0  [115 st/s, 8.0 min left]
+    step   100000/150000  eta=1.000e-04  g=0.151  sharp=0.985  ess=0.156  q=-97.3  [116 st/s, 7.2 min left]
+    step   105000/150000  eta=1.000e-04  g=0.167  sharp=0.987  ess=0.172  q=-101.3  [117 st/s, 6.4 min left]
+    step   110000/150000  eta=1.000e-04  g=0.156  sharp=0.987  ess=0.160  q=-101.5  [118 st/s, 5.6 min left]
+    step   115000/150000  eta=1.000e-04  g=0.148  sharp=0.983  ess=0.154  q=-102.4  [120 st/s, 4.9 min left]
+    step   120000/150000  eta=1.000e-04  g=0.150  sharp=0.988  ess=0.154  q=-102.6  [123 st/s, 4.1 min left]
+    eval @  120000: actor   15.00   vabc    5.00
+    step   125000/150000  eta=1.000e-04  g=0.151  sharp=0.987  ess=0.156  q=-105.7  [118 st/s, 3.5 min left]
+    step   130000/150000  eta=1.000e-04  g=0.206  sharp=0.990  ess=0.210  q=-106.6  [121 st/s, 2.8 min left]
+    step   135000/150000  eta=1.000e-04  g=0.199  sharp=0.985  ess=0.204  q=-112.1  [123 st/s, 2.0 min left]
+    eval @  135000: actor   64.29   vabc    0.00
+    step   140000/150000  eta=1.000e-04  g=0.173  sharp=0.982  ess=0.180  q=-111.3  [121 st/s, 1.4 min left]
+    step   145000/150000  eta=1.000e-04  g=0.225  sharp=0.979  ess=0.232  q=-112.9  [122 st/s, 0.7 min left]
+    step   150000/150000  eta=1.000e-04  g=0.191  sharp=0.998  ess=0.192  q=-113.7  [125 st/s, 0.0 min left]
+    eval @  150000: actor   81.48   vabc   23.81
+    done in 20.4 min -> output/baseline_k_fast/cube-double-noisy-singletask-task2-v0__paper__const_eta0.0001__K2__seed0/log.json
+{"K": 2, "seed": 0, "actor": 53.589065255731924, "vabc": 9.603174603174603}

@@ -27,6 +27,10 @@ def main(argv=None):
     p.add_argument("--save-dir", default="output/runs")
     p.add_argument("--cache-dir", default="output/cache")
     p.add_argument("--tag", default="")
+    dash2 = "-" * 2
+    p.add_argument(dash2 + "target-agg", default=None, choices=("actor", "vabc", "min", "mean", "max"))
+    p.add_argument(dash2 + "vabc-target-obs", default="current", choices=("current", "next"))
+    p.add_argument(dash2 + "baseline-samples", type=int, default=1)
     p.add_argument("--force", action="store_true")
 
     g = p.add_argument_group("temperature")
@@ -63,6 +67,9 @@ def main(argv=None):
         save_dir=args.save_dir,
         cache_dir=args.cache_dir,
         tag=args.tag,
+        target_agg=args.target_agg,
+        vabc_target_obs=args.vabc_target_obs,
+        baseline_samples=args.baseline_samples,
     )
     # default eta: whatever the authors published for this task
     eta = args.eta

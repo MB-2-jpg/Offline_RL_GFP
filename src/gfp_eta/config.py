@@ -225,6 +225,9 @@ def paper_eta(dataset_id: str, agent: str = "gfp") -> float | None:
 # ---------------------------------------------------------------------------
 # putting a run together
 # ---------------------------------------------------------------------------
+VABC_TARGET_OBS = {"current": False, "next": True}
+
+
 @dataclass
 class RunConfig:
     """Everything that identifies a run, bar the temperature controller."""
@@ -244,6 +247,9 @@ class RunConfig:
     n_eval_envs: int = 10
     checkpoint_interval: int | None = None   # steps between resumable checkpoints
     save_agent: bool = False                  # keep the trained agent (agent.msgpack)
+    target_agg: str | None = None
+    vabc_target_obs: str = "current"
+    baseline_samples: int = 1
     save_dir: str = "output/runs"
     cache_dir: str = "output/cache"
     tag: str = ""
@@ -295,6 +301,17 @@ def build_agent_config(run_cfg: RunConfig) -> tuple[dict, dict]:
         agent["batch_size"] = int(run_cfg.batch_size)
     if run_cfg.offline_steps is not None:
         offline_steps = int(run_cfg.offline_steps)
+    if run_cfg.target_agg is not None:
+        agent["target_agg"] = run_cfg.target_agg
+    if run_cfg.vabc_target_obs not in VABC_TARGET_OBS:
+        raise ValueError(
+            f"vabc_target_obs must be one of {sorted(VABC_TARGET_OBS)}, "
+            f"got {run_cfg.vabc_target_obs!r}"
+        )
+    agent["target_use_next"] = VABC_TARGET_OBS[run_cfg.vabc_target_obs]
+    if int(run_cfg.baseline_samples) < 1:
+        raise ValueError(f"baseline_samples must be >= 1, got {run_cfg.baseline_samples}")
+    agent["baseline_samples"] = int(run_cfg.baseline_samples)
 
     train = dict(
         offline_steps=offline_steps,
@@ -322,6 +339,12 @@ def run_name(run_cfg: RunConfig, eta_cfg) -> str:
     ]
     if run_cfg.tag:
         parts.insert(2, run_cfg.tag)
+    if run_cfg.target_agg is not None:
+        parts.insert(-1, f"tgt{run_cfg.target_agg}")
+    if run_cfg.vabc_target_obs != "current":
+        parts.insert(-1, f"vabcobs{run_cfg.vabc_target_obs}")
+    if run_cfg.baseline_samples != 1:
+        parts.insert(-1, f"K{run_cfg.baseline_samples}")
     return "__".join(parts)
 
 
