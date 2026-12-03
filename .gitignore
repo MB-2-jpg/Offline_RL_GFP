@@ -22,3 +22,15 @@ output/**/checkpoint.json
 *.synctex.gz
 *.toc
 poster/build/*.log
+# LaTeX build directory: the final PDFs are copied to poster/
+poster/build/
+# checkpoints and data arrays anywhere in the repo
+*.msgpack
+*.ckpt
+*.pt
+*.pth
+*.npz
+*.npy
+*.pkl
+*.h5
+*.hdf5
