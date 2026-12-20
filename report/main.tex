@@ -1,41 +1,181 @@
-\documentclass[11pt,a4paper]{article}
-
-\usepackage[utf8]{inputenc}
-\usepackage[T1]{fontenc}
-\usepackage{lmodern}
-\usepackage[margin=2.5cm]{geometry}
-\usepackage{amsmath,amssymb,amsthm}
-\usepackage{graphicx}
+% Compile with: latexmk -pdf main.tex
+\documentclass{article}
+\usepackage{mva-robotics}
+\usepackage{todonotes}
 \usepackage{subcaption}
-\usepackage{booktabs}
-\usepackage{xcolor}
-\usepackage[numbers]{natbib}
-\usepackage{hyperref}
-
 \graphicspath{{figures/}}
 
-\newcommand{\etastar}{\eta^\star}
-\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
-
-\title{Guided Flow Policy with a Variable Temperature\\
-\large MVA -- Robotics project report}
-\author{\todo{authors}}
-\date{\today}
+\title{Guided Flow Policy: Learning from High-Value Actions in Offline Reinforcement Learning}
+\author{%
+  Mohamed Boudouh\studentemail{todo}
+  \and
+  Oualid Chabane\studentemail{oualid.chabane@universite-paris-saclay.fr}
+}
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
-\todo{abstract}
+Action regularization technics known in The Actor-Critic architectures of reinforcement Learning all share one limitation which is their indescrimination to actions, therefore the actor sees the bad actions as good as the well-valued actions, this work introduces an architecture that allows to descriminat these actions of different quality in the regularization process. State-Of-The-Art performence is achieved in this work. It was tested across 144 state and pixel-based tasks from the OGBench, Minari, and D4RL benchmarks. It's main strength is substantial gains on subopti-mal datasets and challenging tasks. We have proposed several extensions that target critical parts of the architecture and which allow remarkable improvements on the same benchamrk.\\
+Webpage: \textbf{todo: maybe it's good to create a website for our extensions...}
+\\
+% Replace these submission instructions with your project abstract.
+% The report should be \textbf{5--8 pages} long. The expected submission date
+% is \textbf{18 December 2026}. The final deadline is \textbf{8 January 2027}.
+% Please email your report to all three recipients:
+% \par\noindent
+% \href{mailto:justin.carpentier@inria.fr}{\nolinkurl{justin.carpentier@inria.fr}}\\
+% \href{mailto:yann.dubois-de-mont-marin@inria.fr}{\nolinkurl{yann.dubois-de-mont-marin@inria.fr}}\\
+% \href{mailto:theotime.le-hellard@inria.fr}{\nolinkurl{theotime.le-hellard@inria.fr}}
 \end{abstract}
 
-\input{sections/01_introduction}
-\input{sections/02_background}
-\input{sections/03_temperature}
-\input{sections/04_latent}
-\input{sections/05_conclusion}
+\section{Introduction}
+\paragraph{Why we regularize}
+Regularization is essential in Actor-Critic architectures in Offline Reinforcement Learning. The reason is that the critic over-evaluates the quality of the actions out of the distribution of the dataset. Therefore, in the learning process, the actor always ends up learning out-of-distribution actions, because the critic returns high rewards, and the actor keeps fitting these actions more. This mutual training relation makes the system diverge, learn nonsense and underperform when evaluated online in the environment.
 
-\bibliographystyle{plainnat}
+One might ask why the critic over-estimates OOD actions. This is not a simple question, and the answer is mainly that the policy takes the argmax over the critic values:
+\begin{equation}
+  \pi_{\text{greedy}}(s) \in \arg\max_{a \in \mathcal{A}} Q(s, a),
+\end{equation}
+and the critic updates itself by correcting the error using that generated action:
+\begin{equation}
+  y_t = r_{t+1} + \gamma \max_{a'} Q(s_{t+1}, a'),
+\end{equation}
+with the corresponding update
+\begin{equation}
+  Q(s_t, a_t) \leftarrow Q(s_t, a_t) + \alpha \big( y_t - Q(s_t, a_t) \big).
+\end{equation}
+Therefore, this bias towards the maximum pushes the critic to over-estimate. But this is not the only cause: it is also the interaction of multiple mechanisms, such as noisy value estimates and repeated reuse of the same data. When the data is very noisy, or when we use approximations, the critic tends to make large mistakes, and these approximation errors can be exploited by the actor, leading the policy to favour actions with spuriously high estimated values \citep{fujimoto2018addressing}. Therefore, the argmax is very likely to be misleading. A very deep study of this subject is conducted in (cite: \url{https://papers.ssrn.com/sol3/papers.cfm?abstract_id=7263985}).
+
+
+\paragraph{History of evolution of the actor-critic architecture}
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=\linewidth]{figures/paper_fig5.png}
+  \caption{The components of six offline RL frameworks and how they depend on each other; $\star$ marks a diffusion or flow model \citep[Fig.~5]{tiofack2026gfp}.}
+  \label{fig:architectures}
+\end{figure}
+
+Figure~\ref{fig:architectures} showcases the evolution of the architecture Actor-Critic through time: 
+\begin{enumerate}
+  \item Implicite Q-Learning\citep{kostrikov2021iql}. The simplest architectures of Actor-Critic RL, where the critic learns ... 
+  
+  We can find a more robust variant where the actor instead of picking the exact actions of a dataset it learns a sampler of the actions distribution through a diffusion model (IDQL)\citep{hansen2023idql}.
+
+  \item TD3+BC, ReBRAC \citep{fujimoto2021minimalist, tarasov2023rebrac}. The behaviour-regularized actor-critic (BRAC) family where the actor regularization was first introduced as the name indicates. The actor's loss is given by: $-Q_\phi(s,a_\theta) + \alpha\|a_\theta - a\|^2$, where the regulizer is called Behaviour Clonning. ReBRAC shows that this simple idea is state of the art when it is tuned carefully.
+to be continued
+
+  % \item  AWAC, FAWAC \citep{nair2020awac, park2025fql}. Instead of a penalty, weighted behaviour cloning clones each dataset action with a weight $e^{\beta(Q - \bar{Q})}$, so good actions are copied more. FAWAC does this with a flow policy. The policy stays in the data, but it never directly maximizes $Q$.
+
+  % \item FQL \citep{park2025fql}. FQL trains a flow policy by plain behaviour cloning on all the data, then distills it into a one-step actor that also maximizes $Q$: the actor loss is $-Q_\phi(s,a_\theta) + \alpha\|a_\theta - a_\omega\|^2$, with $a_\omega$ the flow's action. This keeps the expressiveness of a flow model without BPTT and without iterative sampling at test time. However, the flow still copies the bad actions as much as the good ones.
+
+  % \item GFP \citep{tiofack2026gfp}. GFP keeps the structure of FQL but trains the flow with a weighted behaviour cloning, as in (d). The weight compares the dataset action with the actor's own proposal,
+
+\begin{equation}
+  g_\eta(s,a) = \sigma\Big(\tfrac{\lambda}{\eta}\big[Q_\phi(s,a) - Q_\phi(s,a_\theta)\big]\Big),
+\end{equation}
+so the flow only copies the actions that beat the actor. The two policies guide each other: the actor sets the flow's weights, and the flow regularizes the actor. GFP therefore combines the two best policy extraction methods, behaviour-regularized policy gradient (c) and weighted behaviour cloning (d).
+\end{enumerate}
+% In online RL, an actor-critic method alternates between training a critic $Q_\phi$ on the Bellman equation and training an actor $\pi_\theta$ to maximize it \citep{konda1999actor}. In the offline setting, as explained above, the actor pushes towards actions that are not in the dataset, where $Q_\phi$ is wrong. The methods below differ in how they avoid this problem. Figure~\ref{fig:architectures} shows their structure.
+
+
+\todo[inline]{Our two questions: (i) can a temperature $\eta(t)$ varying during training beat the tuned constant $\eta^\star$? (ii) does flow matching in a latent action space with a two-mode prior fix VaBC's averaging of good actions? Contributions and summary of outcomes.}
+
+\section{Problem Statement}
+\label{sec:background}
+\todo[inline]{Flow-matching policies; value-aware behaviour cloning (VaBC); the actor; the role of $\eta$ in the weighting/filter.}
+
+\todo[inline]{Experimental protocol shared by both studies: authors' code (\texttt{src/upstream}, unmodified), data, per-task hyperparameters, evaluation rule.}
+
+\section{Methodology}
+Example citation: proximal policy optimization (PPO)~\citep{schulman2017ppo}.
+
+\subsection{Study 1: a temperature that varies during training}
+\label{sec:temperature}
+
+\paragraph{Schedules}
+\todo[inline]{Baseline $\eta^\star$ and the three time-dependent schedules, e.g.\ $5\eta^\star e^{-t/\tau}\,|\cos\omega t|$.}
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.8\linewidth]{temperature/2_schedules.png}
+  \caption{Temperature schedules compared on pen-human.}
+  \label{fig:schedules}
+\end{figure}
+
+\paragraph{Setup}
+\todo[inline]{pen-human, $10^6$ steps, 2 seeds, last-evaluation score.}
+
+\subsection{Study 2: flow matching in a latent action space}
+\label{sec:latent}
+
+\paragraph{Motivation}
+\todo[inline]{VaBC may average two good actions; a latent space with a good/bad two-Gaussian prior and convex support.}
+
+\paragraph{Method}
+\todo[inline]{VAE, latent prior, latent $\pi_\omega$ guiding the authors' actor (fair test).}
+
+\section{Results}
+
+\subsection{Study 1: variable temperature}
+\todo[inline]{Baseline reproduces the paper; best schedule ahead on both seeds but within seed noise.}
+
+\begin{figure}[h]
+  \centering
+  \begin{subfigure}{0.48\linewidth}
+    \includegraphics[width=\linewidth]{temperature/3_final_scores.png}
+    \caption{Final scores.}
+  \end{subfigure}\hfill
+  \begin{subfigure}{0.48\linewidth}
+    \includegraphics[width=\linewidth]{temperature/4_paired_differences.png}
+    \caption{Per-seed differences vs.\ baseline.}
+  \end{subfigure}
+  \caption{Study 1 results.}
+  \label{fig:temp-results}
+\end{figure}
+
+% Other available figures: temperature/1_summary_table.png,
+% 5_late_average.png, 6_learning_curves.png, 7_filter_over_training.png,
+% 8_first_200k_steps.png
+
+\paragraph{Discussion}
+\todo[inline]{Discussion of Study 1.}
+
+\subsection{Study 2: latent flow matching}
+\todo[inline]{Negative result.}
+
+\begin{figure}[h]
+  \centering
+  \begin{subfigure}{0.48\linewidth}
+    \includegraphics[width=\linewidth]{latent/6_scores.png}
+    \caption{Scores vs.\ the authors.}
+  \end{subfigure}\hfill
+  \begin{subfigure}{0.48\linewidth}
+    \includegraphics[width=\linewidth]{latent/8_samples_at_bimodal_states.png}
+    \caption{Samples at bimodal states.}
+  \end{subfigure}
+  \caption{Study 2 results.}
+  \label{fig:latent-results}
+\end{figure}
+
+% Other available figures: latent/1_summary.png, 2_pretraining.png,
+% 3_filter.png, 4_bimodal_states.png, 5_vae_tests.png, 7_off_support.png
+
+\paragraph{Why it failed}
+\todo[inline]{Summarise latent\_flow\_matching/WHY\_IT\_FAILED.md: the bottleneck was not averaging; the critic's labels carry almost no signal.}
+
+\section{Conclusion}
+\label{sec:conclusion}
+\todo[inline]{Summary, limitations (2 seeds, single task), future work.}
+
+\section*{Declaration of LLM Use}
+State which large language models (LLMs) you used, what they helped you do,
+and how you checked the outputs you used. Identify the affected parts of
+the project, such as code, analysis, or writing. If you did not use an LLM,
+say so in one sentence.
+
+% Add your sources to references.bib and cite them with \citep or \citet.
+\bibliographystyle{icml2026}
 \bibliography{references}
 
 \end{document}
