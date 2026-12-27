@@ -170,16 +170,17 @@ As our computing budget is limited, we only ran a small experiment. The dataset 
 \begin{figure}[t]
   \centering
   \includegraphics[width=0.75\linewidth]{k_results.pdf}
-  \caption{Success rate during training on \texttt{cube-double-noisy} task~2. Left: $K=1$ and $K=2$, mean over 6 seeds with its 95\% confidence interval. Right: $K=1$, $K=4$ and $K=16$ on one same seed, so without confidence interval. The two sides must be read separately: this single seed learned faster than the average, for GFP too.}
+  \caption{Success rate during training on \texttt{cube-double-noisy} task~2. Left: $K=1$ and $K=2$, mean over 6 seeds with its 95\% confidence interval. Right: $K=1$, $K=4$ and $K=16$ on one same seed, so without confidence interval. The two sides are separate runs and must be read separately: even with the same seed, two runs of GFP can give very different scores.}
   \label{fig:kmean}
 \end{figure}
 
 \paragraph{Results}
 On 6 seeds, $K=2$ is clearly better than GFP: at 150k steps, the success rate goes from $32\%$ to $65\%$ (Figure~\ref{fig:kmean}). This shows that with averaging, the learning is more efficient on this task: for the same number of steps, the actor succeeds much more often, at almost no extra cost.
 
-As we mentioned before, increasing $K$ too much is not always good. Here, the larger values bring no gain over GFP, compared to the run with $K=1$ on the same single seed, $K=16$ reaches the same level at 150k steps, and $K=4$ is lower. We also continued these runs until $3\cdot10^5$ steps, and there the larger values performed worse than GFP: slightly for $K=4$, and more clearly for $K=16$. But one seed is not enough to conclude on large values of $K$. Finally, as our runs are short, these results are about the speed of the learning, and not about the final performance.
+As we mentioned before, increasing $K$ too much is not always good. Here, we see no gain from the larger values: compared to the run with $K=1$ made with them, $K=16$ reaches the same level at 150k steps, and $K=4$ is lower. We also continued these runs until $3\cdot10^5$ steps, and there both end below GFP ($91\%$ for $K=4$ and $86\%$ for $K=16$, against $92\%$). But another run of GFP with the same seed ends at $83\%$, so these gaps are smaller than the variation between two runs, and we cannot conclude on large values of $K$. Finally, as our runs are short, these results are about the speed of the learning, and not about the final performance.
 
 
+\todo[inline]{Mohamed: can you launch the long experiment on the cluster? $K=2$ and $K=1$, full runs of $10^6$ steps, at least 3 seeds and 6 if there is time. Please run the seeds one after the other and not in parallel: the priority is to have complete runs. The prompt for Claude is ready in \texttt{report/prompt\_for\_mohamed.md}.}
 \todo{Link the texr noise and bias in he critic with limitations, work better on the limitations section, add the other extensions and link each one to it's limitation, add the conclusion, and the LLM use}
 \section{Conclusion}
 \label{sec:conclusion}
