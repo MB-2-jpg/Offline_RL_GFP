@@ -1,0 +1,22 @@
+Webpage: \textbf{todo: maybe it's good to create a website for our extensions...}
+
+% Replace these submission instructions with your project abstract.
+% The report should be \textbf{5--8 pages} long. The expected submission date
+% is \textbf{18 December 2026}. The final deadline is \textbf{8 January 2027}.
+% Please email your report to all three recipients:
+% \par\noindent
+% \href{mailto:justin.carpentier@inria.fr}{\nolinkurl{justin.carpentier@inria.fr}}\\
+% \href{mailto:yann.dubois-de-mont-marin@inria.fr}{\nolinkurl{yann.dubois-de-mont-marin@inria.fr}}\\
+% \href{mailto:theotime.le-hellard@inria.fr}{\nolinkurl{theotime.le-hellard@inria.fr}}
+
+% \paragraph{Understanding how is this complex network been trained}
+% The three networks are trained together, from the same batch of transitions sampled from the dataset. To understand who learns from whom, imagine one training step in PyTorch. Each network has its own loss, and we follow the gradient propagation (The arrows in figure~\ref{fig:gfp-overview} actually represent the arrows in the PyTorch gradient graph)
+
+% Then the optimizer updates the three networks, the frozen copy of the critic moves slightly towards the new critic, and we start again with a new batch. So each loss updates only one network, and the networks influence each other only through the values and actions that they exchange. The next paragraphs detail each step.
+
+\begin{figure}[t]
+  \centering
+  \input{figures/actor_gradients}
+  \caption{The two gradients of the actor, for a fixed state (illustration in 2D). The darker the background, the higher the critic value. Alone, the critic would move the action in the steepest direction, even if the dataset has no action there. The flow pulls it towards its own action, so the real step (green) is the sum of the two.}
+  \label{fig:actor-gradients}
+\end{figure}

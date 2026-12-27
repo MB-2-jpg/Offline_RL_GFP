@@ -3,11 +3,14 @@
 \usepackage{mva-robotics}
 \usepackage{todonotes}
 \usepackage{subcaption}
+\usepackage{tikz}
+\usepackage{wrapfig}
+\usetikzlibrary{arrows.meta,positioning,calc}
 \graphicspath{{figures/}}
 
 \title{Guided Flow Policy: Learning from High-Value Actions in Offline Reinforcement Learning}
 \author{%
-  Mohamed Boudouh\studentemail{todo}
+  Mohamed Boudouh
   \and
   Oualid Chabane\studentemail{oualid.chabane@universite-paris-saclay.fr}
 }
@@ -16,23 +19,15 @@
 \maketitle
 
 \begin{abstract}
-Action regularization technics known in The Actor-Critic architectures of reinforcement Learning all share one limitation which is their indescrimination to actions, therefore the actor sees the bad actions as good as the well-valued actions, this work introduces an architecture that allows to descriminat these actions of different quality in the regularization process. State-Of-The-Art performence is achieved in this work. It was tested across 144 state and pixel-based tasks from the OGBench, Minari, and D4RL benchmarks. It's main strength is substantial gains on subopti-mal datasets and challenging tasks. We have proposed several extensions that target critical parts of the architecture and which allow remarkable improvements on the same benchamrk.\\
-Webpage: \textbf{todo: maybe it's good to create a website for our extensions...}
-\\
-% Replace these submission instructions with your project abstract.
-% The report should be \textbf{5--8 pages} long. The expected submission date
-% is \textbf{18 December 2026}. The final deadline is \textbf{8 January 2027}.
-% Please email your report to all three recipients:
-% \par\noindent
-% \href{mailto:justin.carpentier@inria.fr}{\nolinkurl{justin.carpentier@inria.fr}}\\
-% \href{mailto:yann.dubois-de-mont-marin@inria.fr}{\nolinkurl{yann.dubois-de-mont-marin@inria.fr}}\\
-% \href{mailto:theotime.le-hellard@inria.fr}{\nolinkurl{theotime.le-hellard@inria.fr}}
+Many action regularization techniques known in the Actor-Critic architectures of Reinforcement Learning share one limitation: they do not discriminate between actions, so the actor sees the bad actions as good as the high-value ones. The paper we study introduces the Guided Flow Policy (GFP), an architecture that makes it possible to discriminate between these actions in the regularization process. Its authors report state-of-the-art performance across 144 state and pixel-based tasks from the OGBench, Minari, and D4RL benchmarks, with the largest gains on noisy datasets and difficult tasks. We explain this method and we propose one extension, which averages several evaluations of the critic in the weight of GFP. On a noisy task, it makes the learning faster.
 \end{abstract}
 
 \section{Introduction}
+\label{sec:intro}
 \paragraph{Why we regularize}
-Regularization is essential in Actor-Critic architectures in Offline Reinforcement Learning. The reason is that the critic over-evaluates the quality of the actions out of the distribution of the dataset. Therefore, in the learning process, the actor always ends up learning out-of-distribution actions, because the critic returns high rewards, and the actor keeps fitting these actions more. This mutual training relation makes the system diverge, learn nonsense and underperform when evaluated online in the environment.
+Regularization is essential in Actor-Critic architectures in Offline Reinforcement Learning. The reason is that the critic over-estimates the quality of the actions outside the distribution of the dataset. Therefore, in the learning process, the actor tends to learn out-of-distribution actions, because the critic returns high values for them, and the actor keeps fitting these actions more. This mutual training relation can make the system diverge, learn nonsense and underperform when evaluated online in the environment.
 
+\paragraph{Why the critic over-estimates OOD actions}
 One might ask why the critic over-estimates OOD actions. This is not a simple question, and the answer is mainly that the policy takes the argmax over the critic values:
 \begin{equation}
   \pi_{\text{greedy}}(s) \in \arg\max_{a \in \mathcal{A}} Q(s, a),
@@ -43,130 +38,152 @@ and the critic updates itself by correcting the error using that generated actio
 \end{equation}
 with the corresponding update
 \begin{equation}
-  Q(s_t, a_t) \leftarrow Q(s_t, a_t) + \alpha \big( y_t - Q(s_t, a_t) \big).
+  Q(s_t, a_t) \leftarrow Q(s_t, a_t) + \alpha \big( y_t - Q(s_t, a_t) \big),
 \end{equation}
-Therefore, this bias towards the maximum pushes the critic to over-estimate. But this is not the only cause: it is also the interaction of multiple mechanisms, such as noisy value estimates and repeated reuse of the same data. When the data is very noisy, or when we use approximations, the critic tends to make large mistakes, and these approximation errors can be exploited by the actor, leading the policy to favour actions with spuriously high estimated values \citep{fujimoto2018addressing}. Therefore, the argmax is very likely to be misleading. A very deep study of this subject is conducted in (cite: \url{https://papers.ssrn.com/sol3/papers.cfm?abstract_id=7263985}).
+where $\alpha$ is here the learning rate. Therefore, this bias towards the maximum pushes the critic to over-estimate. But this is not the only cause: it is also the interaction of multiple mechanisms, such as noisy value estimates and repeated reuse of the same data \citep{ly2026overestimation}. When the data is very noisy, or when we use approximations, the critic tends to make large mistakes, and these approximation errors ``can be exploited by the actor, leading the policy to favour actions with spuriously high estimated values'' \citep[p.~1]{ly2026overestimation}, as shown by \citet{fujimoto2018addressing}. Therefore, the argmax is very likely to be misleading. A very deep study of this subject is conducted in \citet{ly2026overestimation}. We come back to this noise in Section~\ref{sec:kmean}: GFP decides which dataset actions to copy from a single, noisy evaluation of the critic, and we test what happens when we average several evaluations.
 
-
-\paragraph{History of evolution of the actor-critic architecture}
-\begin{figure}[h]
+\begin{figure}[t]
   \centering
   \includegraphics[width=\linewidth]{figures/paper_fig5.png}
   \caption{The components of six offline RL frameworks and how they depend on each other; $\star$ marks a diffusion or flow model \citep[Fig.~5]{tiofack2026gfp}.}
   \label{fig:architectures}
 \end{figure}
 
-Figure~\ref{fig:architectures} showcases the evolution of the architecture Actor-Critic through time: 
+\paragraph{Evolution of the actor-critic architecture}
+Figure~\ref{fig:architectures} showcases the evolution of the Actor-Critic architecture, from the simplest to the most complete:
 \begin{enumerate}
-  \item Implicite Q-Learning\citep{kostrikov2021iql}. The simplest architectures of Actor-Critic RL, where the critic learns ... 
-  
-  We can find a more robust variant where the actor instead of picking the exact actions of a dataset it learns a sampler of the actions distribution through a diffusion model (IDQL)\citep{hansen2023idql}.
+  \item Implicit Q-Learning (IQL) \citep{kostrikov2021iql}. One of the simplest Actor-Critic architectures, where the critic learns only from the actions of the dataset, so it never has to evaluate out-of-distribution actions. The actor then copies the dataset actions, with a higher weight for the good ones.
 
-  \item TD3+BC, ReBRAC \citep{fujimoto2021minimalist, tarasov2023rebrac}. The behaviour-regularized actor-critic (BRAC) family where the actor regularization was first introduced as the name indicates. The actor's loss is given by: $-Q_\phi(s,a_\theta) + \alpha\|a_\theta - a\|^2$, where the regulizer is called Behaviour Clonning. ReBRAC shows that this simple idea is state of the art when it is tuned carefully.
-to be continued
+  We can find a more robust variant (IDQL) \citep{hansen2023idql}, where the actor, instead of picking one action, learns a sampler of the action distribution through a diffusion model. At test time, it generates several actions and the critic is used to choose among them.
 
-  % \item  AWAC, FAWAC \citep{nair2020awac, park2025fql}. Instead of a penalty, weighted behaviour cloning clones each dataset action with a weight $e^{\beta(Q - \bar{Q})}$, so good actions are copied more. FAWAC does this with a flow policy. The policy stays in the data, but it never directly maximizes $Q$.
+  \item TD3+BC, ReBRAC \citep{fujimoto2021minimalist, tarasov2023rebrac}. The behaviour-regularized actor-critic (BRAC) family, where the actor is regularized, as the name indicates. The actor's loss is given by $-Q_\phi(s,a_\theta) + \alpha\|a_\theta - a\|^2$, where $a_\theta$ is the action of the actor and $a$ the action of the dataset. The regularizer is called Behaviour Cloning. ReBRAC shows that this simple idea is very competitive when it is tuned carefully.
 
-  % \item FQL \citep{park2025fql}. FQL trains a flow policy by plain behaviour cloning on all the data, then distills it into a one-step actor that also maximizes $Q$: the actor loss is $-Q_\phi(s,a_\theta) + \alpha\|a_\theta - a_\omega\|^2$, with $a_\omega$ the flow's action. This keeps the expressiveness of a flow model without BPTT and without iterative sampling at test time. However, the flow still copies the bad actions as much as the good ones.
+  \item AWAC, FAWAC \citep{nair2020awac, park2025fql}. Same as above, but this time there is no $-Q$ term and we add weights on dataset actions, as follows: $\mathcal{L}(\theta) = -\mathbb{E}_{(s,a)\sim\mathcal{D}}\big[e^{\beta(Q_\phi(s,a) - \bar{Q}(s))} \log \pi_\theta(a \mid s)\big]$, where $\bar{Q}(s)$ is the mean of $Q_\phi(s,\cdot)$ over the actor's actions and $\beta$ sets the strength of the weights, so good actions are copied more. The policy stays in the data, but it never directly maximizes $Q$. Suppose we add the term $-Q_\phi(s,a_\theta)$ to this weighted loss: then for bad actions the weights are nearly $0$, therefore the actor is no longer held close to the data, it can go out of distribution, and we fall back to our initial extrapolation problem.
 
-  % \item GFP \citep{tiofack2026gfp}. GFP keeps the structure of FQL but trains the flow with a weighted behaviour cloning, as in (d). The weight compares the dataset action with the actor's own proposal,
+  \item FQL \citep{park2025fql}. Here is where the third block appears in Figure~\ref{fig:architectures}. Previously, regularization was added as a constraint to the actor's loss, towards the dataset action $a$, but in the FQL family, the target of this constraint is given by a separately trained neural network, called a flow policy $\pi_\omega$. But why a neural network? In the same state, the dataset can contain several different good actions, and a one-step actor pulled towards each of them with a squared error tends to end up at their average, which can be a bad action. The flow is a more expressive regularizer, because it learns the whole distribution of the dataset actions, so it can represent several behaviours, and the actor is pulled towards one action sampled from it.
 
-\begin{equation}
-  g_\eta(s,a) = \sigma\Big(\tfrac{\lambda}{\eta}\big[Q_\phi(s,a) - Q_\phi(s,a_\theta)\big]\Big),
-\end{equation}
-so the flow only copies the actions that beat the actor. The two policies guide each other: the actor sets the flow's weights, and the flow regularizes the actor. GFP therefore combines the two best policy extraction methods, behaviour-regularized policy gradient (c) and weighted behaviour cloning (d).
+  But then, why not use the flow directly as the actor? Because it is hard to make it maximize the critic: the flow generates its action in several steps, and extracting a good policy from a learned critic is already one of the main difficulties of offline RL \citep{park2024bottleneck}. Before FQL, there were three main solutions, each with a drawback \citep{park2025fql}: weighting the dataset actions, as in point 3, where only a few actions really count; sending the gradient of the critic back through all the steps of the flow or diffusion model, which is unstable and costly \citep{wang2022diffusionql}; or generating many actions and keeping a good one according to the critic, which is slow at test time \citep{hansen2023idql}. FQL avoids these problems by separating the two jobs: the flow only imitates the dataset, and a one-step actor maximizes the critic while staying close to the flow. This is why there are three blocks.
+
+  The actor's loss becomes $\mathcal{L}(\theta) = \mathbb{E}_{s\sim\mathcal{D},\, z\sim\mathcal{N}(0,I)}\big[-Q_\phi(s,a_\theta) + \alpha\|a_\theta - a_\omega\|^2\big]$, where $a_\theta$ and $a_\omega$ are the actions of the actor and of the flow for the same noise $z$. However, the flow clones all the dataset actions equally, the bad ones as much as the good ones.
+
+  \item GFP \citep{tiofack2026gfp}. The method we study. It is built upon point 2 and point 4, and it is explained in Section~\ref{sec:method}.
 \end{enumerate}
-% In online RL, an actor-critic method alternates between training a critic $Q_\phi$ on the Bellman equation and training an actor $\pi_\theta$ to maximize it \citep{konda1999actor}. In the offline setting, as explained above, the actor pushes towards actions that are not in the dataset, where $Q_\phi$ is wrong. The methods below differ in how they avoid this problem. Figure~\ref{fig:architectures} shows their structure.
-
-
-\todo[inline]{Our two questions: (i) can a temperature $\eta(t)$ varying during training beat the tuned constant $\eta^\star$? (ii) does flow matching in a latent action space with a two-mode prior fix VaBC's averaging of good actions? Contributions and summary of outcomes.}
 
 \section{Problem Statement}
-\label{sec:background}
-\todo[inline]{Flow-matching policies; value-aware behaviour cloning (VaBC); the actor; the role of $\eta$ in the weighting/filter.}
+\label{sec:problematic}
+In the offline setting, as explained above, the actor pushes towards actions that are not in the dataset, where $Q_\phi$ is often wrong. Without regularization, nothing corrects these errors, and the policy fails when evaluated online. With regularization, the actor stays close to the data, but it also imitates its bad actions. FQL uses a more expressive regularization, the flow policy, but its main limitation is that it is trained without any discrimination of actions; therefore, all actions count the same.
 
-\todo[inline]{Experimental protocol shared by both studies: authors' code (\texttt{src/upstream}, unmodified), data, per-task hyperparameters, evaluation rule.}
+These limitations matter most on noisy datasets, which contain many bad actions. The question is then \textbf{how can we keep the actor close to the data, but only to its good actions?}
 
 \section{Methodology}
-Example citation: proximal policy optimization (PPO)~\citep{schulman2017ppo}.
+\label{sec:method}
+The authors propose the \textbf{Guided Flow Policy} (GFP) \citep{tiofack2026gfp}, which is to FQL roughly what AWAC is to the BRAC family. The big picture is that it takes the architecture with the three blocks (the regularizer as a block) and adds a weight on each dataset action, which is higher for the good ones (Figure~\ref{fig:gfp-overview}).
 
-\subsection{Study 1: a temperature that varies during training}
-\label{sec:temperature}
-
-\paragraph{Schedules}
-\todo[inline]{Baseline $\eta^\star$ and the three time-dependent schedules, e.g.\ $5\eta^\star e^{-t/\tau}\,|\cos\omega t|$.}
-
-\begin{figure}[h]
+\begin{figure}[t]
   \centering
-  \includegraphics[width=0.8\linewidth]{temperature/2_schedules.png}
-  \caption{Temperature schedules compared on pen-human.}
-  \label{fig:schedules}
+  \includegraphics[width=0.85\linewidth]{paper_fig1.pdf}
+  \caption{The global architecture of GFP, taken from its paper \citep[Fig.~1]{tiofack2026gfp}, showing the three components. The grey drawings represent the critic values of the actions, the darker the higher (notice that it is not the ground truth, it is learned and evolves with training). All the other drawings show the actions for a fixed state $s$: in red, the dataset actions and their unknown distribution; in yellow, the flow policy, which transforms noise ($t=0$) into the distribution of the high-value dataset actions ($t=1$) (influenced by $g_{\eta}$); in green, the actor, which tries to find a distribution that satisfies both the yellow one and the dark (high) critic values in the background. The label ``Eq.~7'' in the image refers to the original paper.}
+  \label{fig:gfp-overview}
 \end{figure}
 
-\paragraph{Setup}
-\todo[inline]{pen-human, $10^6$ steps, 2 seeds, last-evaluation score.}
+The three networks are trained together, from the same batch of transitions $(s,a,r,s')$ sampled from the dataset $\mathcal{D}$. The next paragraphs detail each step.
 
-\subsection{Study 2: flow matching in a latent action space}
-\label{sec:latent}
+\paragraph{Step 1: the critic}
+The critic estimates the return obtained by taking action $a$ in state $s$ and then following the actor. The labels of the critic depend on the actor and on the critic itself, so they evolve at each iteration: it is like doing a regression with varying labels. We explain below why it can still work. The critic is trained by TD learning:
+\begin{equation}
+  \mathcal{L}(\phi) = \mathbb{E}_{(s,a,r,s')\sim\mathcal{D},\; a'\sim\pi_\theta(\cdot\mid s')}\Big[\big(Q_\phi(s,a) - \underbrace{(r + \gamma\, Q_{\bar{\phi}}(s',a'))}_{\text{Bellman target}}\big)^2\Big],
+\end{equation}
+where $Q_{\bar{\phi}}$ is a slowly updated copy of the critic that stabilizes the training. The next action $a'$ comes from the actor: this is the arrow \textbf{actor $\rightarrow$ critic} in Figure~\ref{fig:architectures}(f).
 
-\paragraph{Motivation}
-\todo[inline]{VaBC may average two good actions; a latent space with a good/bad two-Gaussian prior and convex support.}
-
-\paragraph{Method}
-\todo[inline]{VAE, latent prior, latent $\pi_\omega$ guiding the authors' actor (fair test).}
-
-\section{Results}
-
-\subsection{Study 1: variable temperature}
-\todo[inline]{Baseline reproduces the paper; best schedule ahead on both seeds but within seed noise.}
-
-\begin{figure}[h]
+\begin{wrapfigure}[12]{r}{0.36\linewidth}
   \centering
-  \begin{subfigure}{0.48\linewidth}
-    \includegraphics[width=\linewidth]{temperature/3_final_scores.png}
-    \caption{Final scores.}
-  \end{subfigure}\hfill
-  \begin{subfigure}{0.48\linewidth}
-    \includegraphics[width=\linewidth]{temperature/4_paired_differences.png}
-    \caption{Per-seed differences vs.\ baseline.}
-  \end{subfigure}
-  \caption{Study 1 results.}
-  \label{fig:temp-results}
+  \input{figures/dp_analogy}
+  \caption{Dynamic programming: each step uses the values of the previous one ($\gamma=0.9$, reward $1$ at the goal).}
+  \label{fig:dp-analogy}
+\end{wrapfigure}
+To understand this training with a slower copy, one has to think of Bellman's dynamic programming (Figure~\ref{fig:dp-analogy}). There, we fill a table of values iteratively: the states near the goal get accurate values first, because their reward is known, then their neighbours use these values to compute their own, and so on. The values spread backward from the goal, in a breadth-first search style. Here it is the same idea, but instead of filling a table we adjust the weights of a network. The slower copy plays the role of the previous table, and the critic learns from its values, then the copy moves slightly towards the critic (Polyak update), and we repeat. With a table, this process converges to the correct values. With neural networks there is no such guarantee, but the slow copy makes it stable in practice, as long as the actor's actions $a'$ stay close to the dataset.
+
+\paragraph{Step 2: the regularizer}
+The regularizer is a flow policy, called value-aware behaviour cloning (VaBC). It is based on flow matching.
+
+\textbf{Why flow matching?} The reason comes from FQL \citep{park2025fql}. Offline datasets are now bigger and mix data from many sources \citep{openx2024}, so for the same state they can contain several different behaviours. A simple network would output their average, so to keep the actor close to this kind of data, we need a policy that is expressive enough to represent all of them \citep{mandlekar2021matters}. Flow matching can do it, its training is a simple and stable regression, and it is easier to implement than diffusion models. The authors of GFP chose this method because their work is a continuity of FQL (Flow Q-Learning), which, as its name shows, already combined flow matching with the distillation into a one-step actor.
+
+To explain how it works, the flow learns a velocity field $v_\omega$ that moves a noise $\epsilon\sim\mathcal{N}(0,I)$ to a dataset action $a$ along the straight line $a_t = (1-t)\epsilon + ta$, with $t\in[0,1]$. The velocity of this line is $a-\epsilon$, so the loss is
+\begin{equation}
+  \mathcal{L}(\omega) = \mathbb{E}_{(s,a)\sim\mathcal{D},\, \epsilon,\, t}\Big[g_\eta(s,a)\,\big\|v_\omega(t,s,a_t) - (a-\epsilon)\big\|^2\Big].
+\end{equation}
+With $g_\eta$ constant, we recover the flow of FQL. The contribution of GFP is to replace this constant by a weight that compares the dataset action with the actor's action:
+\begin{equation}
+  g_\eta(s,a) = \frac{e^{\frac{\lambda}{\eta}Q_\phi(s,a)}}{e^{\frac{\lambda}{\eta}Q_\phi(s,a)} + e^{\frac{\lambda}{\eta}Q_\phi(s,a_\theta)}} = \sigma\Big(\tfrac{\lambda}{\eta}\big[Q_\phi(s,a) - Q_\phi(s,a_\theta)\big]\Big) \in (0,1),
+\end{equation}
+where $\sigma$ is the sigmoid function, $\lambda = 1/\mathrm{mean}\,|Q_\phi(s,a_\theta)|$ normalizes the critic, and the temperature $\eta$ sets how strict the weight is: the smaller $\eta$, the closer $g_\eta$ is to $0$ or $1$. If the dataset action is better than the actor's, $g_\eta > 0.5$ and it is copied more; if it is worse, $g_\eta < 0.5$ and it is copied less. Figure~\ref{fig:guidance} shows how this weight redirects the flow towards the good actions. Computing $g_\eta$ requires both the critic and the actor: these are the arrows \textbf{critic $\rightarrow$ regularizer} and \textbf{actor $\rightarrow$ regularizer}, which do not exist in FQL.
+
+\begin{figure}[ht]
+  \centering
+  \input{figures/guidance_flow}
+  \caption{Effect of the weight $g_\eta$ on the flow (illustration, colors of Figure~\ref{fig:gfp-overview}). The dashed arrows are the velocities towards two groups of dataset actions (red crosses), and the orange arrow is their average, which the network learns. (a)~With the same weight, it points between the two groups, and the noise is shared equally between them. (b)~With a high weight on the good actions ($0.9$ against $0.1$), it turns towards them, and most of the noise ends there.}
+  \label{fig:guidance}
 \end{figure}
 
-% Other available figures: temperature/1_summary_table.png,
-% 5_late_average.png, 6_learning_curves.png, 7_filter_over_training.png,
-% 8_first_200k_steps.png
+\paragraph{Step 3: the actor}
+The actor is a generative model that transforms a noise $z\sim\mathcal{N}(0,I)$ into an action $a_\theta$ in one step. From the same noise, the flow policy generates its own action $a_\omega$, and the actor minimizes
+\begin{equation}
+  \mathcal{L}(\theta) = \mathbb{E}_{s\sim\mathcal{D},\, z}\Big[\underbrace{-\lambda\, Q_\phi(s,a_\theta)}_{\text{find high values}} + \underbrace{\alpha\,\|a_\theta - a_\omega\|^2}_{\text{stay close to the flow}}\Big].
+\end{equation}
+The first term is the arrow \textbf{critic $\rightarrow$ actor}, and the second one is the arrow \textbf{regularizer $\rightarrow$ actor}. The factor $\lambda$ is the normalization constant and $\alpha$ is a tradeoff between exploration (maximizing the critic) and exploitation (fitting the good actions of the dataset).
 
-\paragraph{Discussion}
-\todo[inline]{Discussion of Study 1.}
+The actor is trained through distillation from the flow policy (explained in Step 2). Distillation means that a network, the student, learns to reproduce the outputs of another one, the teacher. Usually, it is used to go from a big network to a small one. Here it is different: the flow policy and the actor are two MLPs of the same size, and what we reduce is the number of iterations. The flow starts from the noise and calls its network 10 times, which simulates going from $t=0$ to $t=1$, while the actor has to give the action in one call. At each training step, both receive the same state and the same noise, and the second term of the loss pulls the actor's action $a_\theta$ towards the flow's action $a_\omega$. The actor therefore learns to jump directly to where the flow arrives after its 10 iterations. This makes it fast at test time, and it also makes the learning more stable, as we explained in Section~\ref{sec:intro}. This point is discussed in detail in the FQL paper \citep{park2025fql}: the naive way is to use the flow directly as the actor, but this destabilizes the learning, because the gradient of the critic has to be backpropagated through the 10 iterations. Here, as the actor is a one-step model, the gradient crosses only one call of the network, which avoids this problem.
 
-\subsection{Study 2: latent flow matching}
-\todo[inline]{Negative result.}
+\section{Limitations}
+\label{sec:limitations}
+This method works well on noisy data, because it filters the bad actions of the dataset. But it has some limitations:
+\begin{itemize}
+  \item \textbf{It depends on the critic.} The weight $g_\eta$ is computed with $Q_\phi$, so if the critic is wrong, the filter keeps the wrong actions.
+  \item \textbf{It needs good actions in the dataset.} The flow only learns from the dataset, so if there are few good actions, there is not much to filter and the gain is limited. The authors mention these first two limitations themselves \citep{tiofack2026gfp}.
+  \item \textbf{It is sensitive to its hyperparameters.} Both $\alpha$ and $\eta$ are tuned for each environment, and a very low $\eta$ makes the training unstable.
+  \item \textbf{The weight is noisy.} The dataset action is compared with only one random action of the actor, so the result of this comparison partly depends on luck.
+\end{itemize}
+Our extension addresses the last point.
 
-\begin{figure}[h]
+
+\section{Extension: averaging the reference of the weight $g_\eta$}
+\label{sec:kmean}
+
+\paragraph{Noise and bias in the critic} The motivation for this extension was mentioned briefly in the introduction; here is why we propose it.
+The values given by the critic are only estimates, so they are noisy. The survey of \citet{ly2026overestimation} explains in depth how this noise becomes a bias. When we take the maximum over noisy values, we ``may preferentially select overestimated values'', and more generally ``any estimation error, regardless of its source, can produce upward bias when combined with a maximisation step'' (p.~3). Our actor does not compute a maximum, but it is trained to maximize the critic, so it is the same problem in disguise: ``the policy can exploit approximation errors in the critic'' (p.~3). The offline setting makes it worse, because the agent ``cannot correct erroneous value estimates by acquiring new experience'' (p.~4).\\
+So the core idea of our extension is motivated by this, and it is explained in the paragraph below.
+
+\paragraph{Idea}
+In the weight $g_\eta$, a dataset action can be kept or thrown away by luck, since the actor is random and the critic is noisy, as explained above. This is especially true when the temperature $\eta$ is low, because an action is then either taken or left. So the weights can be inconsistent: it is like judging a student on a single exam. Our idea is simple: we compare the dataset action with the average value of $K$ actions of the actor, instead of only one:
+\begin{equation}
+  \bar{Q}_K(s) = \frac{1}{K}\sum_{k=1}^{K} Q_\phi\big(s, \mu_\theta(s,z_k)\big),
+  \qquad
+  g_\eta(s,a) = \sigma\Big(\tfrac{\lambda}{\eta}\big[Q_\phi(s,a) - \bar{Q}_K(s)\big]\Big),
+\end{equation}
+where $\mu_\theta(s,z_k)$ is the action of the actor for the noise $z_k$, and $\bar{Q}_K$ is treated as a constant (stop-gradient). $K=1$ is GFP. If the $K$ values had independent errors, the variance of the reference would be divided by $K$. The idea is close to the target policy smoothing of TD3 \citep{fujimoto2018addressing}, which averages the critic over noisy versions of the next action so that the actor cannot exploit isolated errors of $Q_\phi$, and to Averaged DQN \citep{anschel2017averaged}, which averages several past critics. This reduces the noise of the reference.\\
+\textbf{But be careful:} this does not resolve the bias. The averaging reduces the variance, but not the bias.\\
+\textbf{Also be careful} when the hyperparameter $K$ becomes large by the CLT, the reference $\bar{Q}_K$ converges to a normal distribution. This is not good at all, because we are limiting the distribution of the actions. We will see this in the experiments in below.
+
+\paragraph{Experiment}
+As our computing budget is limited, we only ran a small experiment. The dataset is OGBench \texttt{cube-double-noisy}, task~2: a robot arm must move two cubes, and the 1M transitions of the dataset are noisy. We use the authors' hyperparameters for this task ($\alpha=0.1$, $\eta=10^{-4}$), but we look only at the first $1.5\cdot10^5$ gradient steps, instead of $10^6$. We compare $K=1$ (GFP) and $K=2$ on 6 seeds, and we also tried $K=1$, $K=4$ and $K=16$ on a single seed. The success rate is measured on 20 episodes (the authors use 100).
+
+\begin{figure}[t]
   \centering
-  \begin{subfigure}{0.48\linewidth}
-    \includegraphics[width=\linewidth]{latent/6_scores.png}
-    \caption{Scores vs.\ the authors.}
-  \end{subfigure}\hfill
-  \begin{subfigure}{0.48\linewidth}
-    \includegraphics[width=\linewidth]{latent/8_samples_at_bimodal_states.png}
-    \caption{Samples at bimodal states.}
-  \end{subfigure}
-  \caption{Study 2 results.}
-  \label{fig:latent-results}
+  \includegraphics[width=0.75\linewidth]{k_results.pdf}
+  \caption{Success rate during training on \texttt{cube-double-noisy} task~2. Left: $K=1$ and $K=2$, mean over 6 seeds with its 95\% confidence interval. Right: $K=1$, $K=4$ and $K=16$ on one same seed, so without confidence interval. The two sides must be read separately: this single seed learned faster than the average, for GFP too.}
+  \label{fig:kmean}
 \end{figure}
 
-% Other available figures: latent/1_summary.png, 2_pretraining.png,
-% 3_filter.png, 4_bimodal_states.png, 5_vae_tests.png, 7_off_support.png
+\paragraph{Results}
+On 6 seeds, $K=2$ is clearly better than GFP: at 150k steps, the success rate goes from $32\%$ to $65\%$ (Figure~\ref{fig:kmean}). This shows that with averaging, the learning is more efficient on this task: for the same number of steps, the actor succeeds much more often, at almost no extra cost.
 
-\paragraph{Why it failed}
-\todo[inline]{Summarise latent\_flow\_matching/WHY\_IT\_FAILED.md: the bottleneck was not averaging; the critic's labels carry almost no signal.}
+As we mentioned before, increasing $K$ too much is not always good. Here, the larger values bring no gain over GFP, compared to the run with $K=1$ on the same single seed, $K=16$ reaches the same level at 150k steps, and $K=4$ is lower. We also continued these runs until $3\cdot10^5$ steps, and there the larger values performed worse than GFP: slightly for $K=4$, and more clearly for $K=16$. But one seed is not enough to conclude on large values of $K$. Finally, as our runs are short, these results are about the speed of the learning, and not about the final performance.
 
+
+\todo{Link the texr noise and bias in he critic with limitations, work better on the limitations section, add the other extensions and link each one to it's limitation, add the conclusion, and the LLM use}
 \section{Conclusion}
 \label{sec:conclusion}
-\todo[inline]{Summary, limitations (2 seeds, single task), future work.}
+
 
 \section*{Declaration of LLM Use}
 State which large language models (LLMs) you used, what they helped you do,
@@ -174,7 +191,6 @@ and how you checked the outputs you used. Identify the affected parts of
 the project, such as code, analysis, or writing. If you did not use an LLM,
 say so in one sentence.
 
-% Add your sources to references.bib and cite them with \citep or \citet.
 \bibliographystyle{icml2026}
 \bibliography{references}
 

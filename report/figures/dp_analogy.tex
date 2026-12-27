@@ -1,0 +1,16 @@
+\begin{tikzpicture}[scale=0.9, >=Stealth, font=\scriptsize]
+  \foreach \x/\i in {0/1, 1.1/2, 2.2/3}
+    \node[circle, draw, inner sep=2pt] (s\i) at (\x,0) {$s_\i$};
+  \node[draw, rounded corners, inner sep=3pt] (goal) at (3.4,0) {goal};
+  \draw[->] (s1) to (s2);
+  \draw[->] (s2) to (s3);
+  \draw[->] (s3) to (goal);
+
+  \foreach \y/\k in {-0.75/1, -1.4/2, -2.05/3}
+    \node[left] at (-0.4,\y) {step \k};
+  \foreach \x/\y in {0/-0.75, 1.1/-0.75, 0/-1.4}
+    \node[draw, gray, minimum width=8mm] at (\x,\y) {?};
+  \foreach \x/\y/\v in {2.2/-0.75/1, 1.1/-1.4/0.9, 2.2/-1.4/1, 0/-2.05/0.81, 1.1/-2.05/0.9, 2.2/-2.05/1}
+    \node[draw, fill=orange!30, minimum width=8mm] at (\x,\y) {\v};
+  \draw[->, thick, orange!80!black] (2.2,-2.5) to node[below] {values spread backward} (0,-2.5);
+\end{tikzpicture}

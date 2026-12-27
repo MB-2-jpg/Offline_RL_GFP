@@ -1,0 +1,29 @@
+\begin{tikzpicture}[>=Stealth, font=\scriptsize]
+  \definecolor{flowbg}{HTML}{FFF8E5}
+  \definecolor{flowyellow}{HTML}{FFC400}
+  \foreach \xs/\rg/\rb/\vy/\name in {
+      0/0.3/0.3/0/{(a) same weight for all (FQL)},
+      5.2/0.4/0.13/0.404/{(b) weighted by $g_\eta$ (GFP)}} {
+    \begin{scope}[xshift=\xs cm]
+      \draw[rounded corners=2pt, thick, black!80, fill=flowbg] (0,-0.05) rectangle (4,2.6);
+      \foreach \r in {0.65,0.55,0.45,0.35,0.25}
+        \fill[black, opacity=0.07] (2.75,1.95) ellipse ({1.2*\r} and {0.65*\r});
+      \foreach \r/\o in {0.45/20, 0.33/45, 0.2/75, 0.09/100}
+        \draw[black!70, very thin, fill=flowyellow!\o!flowbg] (0.7,1.2) circle (\r);
+      \foreach \s/\o in {1/30, 0.7/60, 0.4/100} {
+        \draw[black!70, very thin, fill=flowyellow!\o!flowbg] (2.6,2) circle (\s*\rg);
+        \draw[black!70, very thin, fill=flowyellow!\o!flowbg] (2.6,0.4) circle (\s*\rb);
+      }
+      \foreach \x/\y in {-0.14/0.06, 0.12/0.12, 0.03/-0.12}
+        \foreach \c in {2, 0.4}
+          \node[red!85!black, font=\tiny, scale=0.7, inner sep=0pt] at (2.6+\x,\c+\y) {$\times$};
+      \draw[->, dashed, black!60] (0.7,1.2) to (2.2,1.832);
+      \draw[->, dashed, black!60] (0.7,1.2) to (2.2,0.568);
+      \draw[->, line width=1.6pt, orange!85!black] (0.7,1.2) to ++(1.2,\vy);
+      \node[right] at (3,2) {good};
+      \node[right] at (3,0.4) {bad};
+      \node[black!70] at (0.7,0.55) {noise};
+      \node at (2,-0.32) {\name};
+    \end{scope}
+  }
+\end{tikzpicture}

@@ -1,0 +1,32 @@
+\begin{tikzpicture}[scale=0.65, >=Stealth, font=\scriptsize]
+  \begin{scope}
+    \clip (-3.4,-2.1) rectangle (7,3.4);
+    \foreach \r/\c in {6.3/3, 5/7, 3.7/13, 2.4/21, 1.1/32}
+      \fill[black!\c] (4,2.4) circle (\r);
+  \end{scope}
+  \draw[gray] (-3.4,-2.1) rectangle (7,3.4);
+  \node[align=center] at (4,2.4) {highest\\critic value};
+
+  \coordinate (A) at (0,0);
+  \coordinate (G) at (1.6,0.96);
+  \coordinate (P) at (1.2,-0.6);
+  \coordinate (N) at (2.8,0.36);
+  \coordinate (F) at (3,-1.5);
+
+  \draw[dotted, thick, orange!80!black] (P) to (F);
+  \draw[dashed, gray] (G) to (N);
+  \draw[dashed, gray] (P) to (N);
+
+  \draw[->, thick] (A) to (G);
+  \draw[->, thick, orange!80!black] (A) to (P);
+  \draw[->, line width=1.6pt, green!50!black] (A) to (N);
+
+  \fill[green!50!black] (A) circle (2pt);
+  \fill[orange!80!black] (F) circle (2pt);
+
+  \node[left=3pt, align=right] at (A) {actor's action $a_\theta$};
+  \node[right=3pt, align=left] at (F) {flow's action $a_\omega$};
+  \node[left, align=right] at (0.9,1.25) {1. critic: steepest\\direction};
+  \node[left, align=right, orange!60!black] at (0.8,-1.15) {2. flow: pull towards\\the good data};
+  \node[right, green!35!black] at (2.85,0.36) {\textbf{1 + 2: real step}};
+\end{tikzpicture}
